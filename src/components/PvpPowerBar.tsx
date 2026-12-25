@@ -129,7 +129,7 @@ export const PvpPowerBar: React.FC<Props> = ({
         </span>
       </div>
 
-      <div className="pvp-dock-buttons">
+      <div className={`pvp-dock-buttons ${myPowers.length === 1 ? 'is-single' : ''}`}>
         {myPowers.map((pid) => {
           const def = PVP_POWERS[pid];
           const left = charges[pid] ?? 0;
@@ -138,21 +138,34 @@ export const PvpPowerBar: React.FC<Props> = ({
             usedPowerThisTurn ||
             left <= 0 ||
             (pid === 'time' && !canRewind);
+          const isSingle = myPowers.length === 1;
 
           return (
             <button
               key={pid}
               type="button"
               disabled={disabled}
-              className="pvp-dock-btn"
+              className={`pvp-dock-btn ${isSingle ? 'is-single' : ''}`}
               style={{ '--power-accent': def.accentColor } as React.CSSProperties}
               onClick={() => onStartPower(pid)}
               title={def.shortDesc[lang]}
             >
-              <BossAvatar bossId={pid} size={30} mood={disabled ? 'neutral' : 'cheating'} rounded={6} />
-              <span className="pvp-dock-name">{def.name[lang]}</span>
-              <span className="pvp-dock-uses" dir="ltr">
-                {left}
+              <BossAvatar
+                bossId={pid}
+                size={isSingle ? 38 : 30}
+                mood={disabled ? 'neutral' : 'cheating'}
+                rounded={7}
+              />
+              {isSingle ? (
+                <div className="pvp-single-meta">
+                  <span className="pvp-dock-name">{def.name[lang]}</span>
+                  <span className="pvp-single-desc">{def.shortDesc[lang]}</span>
+                </div>
+              ) : (
+                <span className="pvp-dock-name">{def.name[lang]}</span>
+              )}
+              <span className={`pvp-dock-uses ${isSingle ? 'is-single' : ''}`} dir="ltr">
+                ×{left}
               </span>
             </button>
           );

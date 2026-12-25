@@ -158,10 +158,10 @@ export function App() {
     roomId: '',
     rulesMode: 'powers',
     timeControlSec: 600,
-    maxPowersPerPlayer: 3,
+    maxPowersPerPlayer: 1,
     hostColor: 'w',
-    hostPowers: ['water', 'ice', 'shadow'],
-    guestPowers: ['water', 'volcano', 'desert'],
+    hostPowers: ['water'],
+    guestPowers: ['ice'],
     hostReady: true,
     guestReady: false,
     hostName: initialPrefs.lang === 'ar' ? 'لاعب 1' : 'Host',
@@ -279,16 +279,47 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [adjustZoom, boardOnly, powerTargeting]);
 
-  // Base board pixel size (100% zoom) adapts cleanly between Normal and Board-Only Focus mode
+  // Base board pixel size (100% zoom) adapts cleanly across phones, tablets, laptops & desktops
   const baseBoardPx = useMemo(() => {
+    const w = viewportSize.w;
+    const h = viewportSize.h;
+    const isPhone = w <= 600;
+    const isStacked = w <= 980;
+    const isCompactDesktop = w > 980 && w < 1200;
+    const gaugeReserve = !boardOnly && mode === 'boss' ? (isPhone ? 22 : 30) : 0;
+
     if (boardOnly) {
-      const verticalReserve = showBarsInBoardOnly ? 174 : 74;
-      return Math.max(320, Math.min(viewportSize.h - verticalReserve, viewportSize.w - 48));
+      const verticalReserve = showBarsInBoardOnly
+        ? isPhone
+          ? 164
+          : 174
+        : isPhone
+        ? 82
+        : 74;
+      const sideReserve = isPhone ? 16 : 48;
+      return Math.max(248, Math.min(h - verticalReserve, w - sideReserve));
     }
-    const maxW = viewportSize.w <= 980 ? viewportSize.w * 0.94 : viewportSize.w - 186 - 360 - 76;
-    const maxH = viewportSize.h - 186;
-    return Math.max(340, Math.min(maxW, maxH, 614));
-  }, [boardOnly, showBarsInBoardOnly, viewportSize]);
+
+    if (isPhone) {
+      const maxW = w - 16 - gaugeReserve;
+      const maxH = h < 540 ? h - 130 : Math.max(260, h - 224);
+      return Math.max(244, Math.min(maxW, maxH, 540));
+    }
+
+    if (isStacked) {
+      const maxW = Math.min(w - 32, 580) - gaugeReserve;
+      const maxH = h < 540 ? h - 118 : h - 200;
+      return Math.max(248, Math.min(maxW, maxH, 560));
+    }
+
+    const railW = isCompactDesktop ? 156 : 186;
+    const panelW = isCompactDesktop
+      ? Math.min(336, Math.max(296, w * 0.3))
+      : Math.min(384, Math.max(326, w * 0.31));
+    const maxW = w - railW - panelW - 64 - gaugeReserve;
+    const maxH = h - 184;
+    return Math.max(300, Math.min(maxW, maxH, 620));
+  }, [boardOnly, mode, showBarsInBoardOnly, viewportSize]);
 
   const zoomedBoardPx = Math.round(baseBoardPx * boardZoom);
 
@@ -1413,7 +1444,7 @@ export function App() {
         if (onlineRoleRef.current === 'host') {
           const updated: OnlineLobbyState = {
             ...onlineLobbyRef.current,
-            guestPowers: packet.powers,
+            guestPowers: packet.powers.slice(0, onlineLobbyRef.current.maxPowersPerPlayer),
             guestReady: packet.ready,
             guestName: packet.name || onlineLobbyRef.current.guestName,
           };
@@ -1508,7 +1539,10 @@ export function App() {
         setOnlineError(null);
         soundEngine.playCheck();
         showToast(
-          { ar: 'تم الاتصال بالروم! اختاروا القدرات وابدأوا!', en: 'Connected to room! Pick your powers and play!' },
+          {
+            ar: 'تم الاتصال بالروم! كل لاعب يختار قدرته وابدأوا!',
+            en: 'Connected to room! Each player picks 1 power!',
+          },
           '#81b64c',
         );
         if (onlineRoleRef.current === 'host') {
@@ -1617,7 +1651,11 @@ export function App() {
       const list = isHost ? cur.hostPowers : cur.guestPowers;
       const exists = list.includes(powerId);
       let nextList: PvpPowerId[];
-      if (exists) {
+
+      // When capped to 1 power per player, clicking any power instantly switches to it
+      if (cur.maxPowersPerPlayer === 1) {
+        nextList = [powerId];
+      } else if (exists) {
         nextList = list.filter((p) => p !== powerId);
       } else {
         if (list.length >= cur.maxPowersPerPlayer) return;
@@ -2259,22 +2297,44 @@ export function App() {
               </div>
             </div>
 
+            {/* Compact Theme Cycle Button for Mobile & Tablet header */}
             <button
               type="button"
-              className="rail-util-btn"
-              onClick={() => setSoundEnabled((prev) => !prev)}
+              className="rail-util-btn rail-theme-cycle-btn"
+              title={`${t('boardTheme', lang)}: ${boardTheme.name[lang]}`}
+              onClick={() => {
+                const idx = BOARD_THEMES.findIndex((bt) => bt.id === boardThemeId);
+                const next = BOARD_THEMES[(idx + 1) % BOARD_THEMES.length];
+                setBoardThemeId(next.id);
+              }}
             >
-              {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
-              <span>{soundEnabled ? t('soundOn', lang) : t('soundOff', lang)}</span>
+              <span
+                className="theme-mini-dot"
+                style={{
+                  background: `linear-gradient(135deg, ${boardTheme.light} 50%, ${boardTheme.dark} 50%)`,
+                }}
+              />
+              <span className="util-label">{boardTheme.name[lang]}</span>
             </button>
 
             <button
               type="button"
               className="rail-util-btn"
+              title={soundEnabled ? t('soundOn', lang) : t('soundOff', lang)}
+              onClick={() => setSoundEnabled((prev) => !prev)}
+            >
+              {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+              <span className="util-label">{soundEnabled ? t('soundOn', lang) : t('soundOff', lang)}</span>
+            </button>
+
+            <button
+              type="button"
+              className="rail-util-btn"
+              title={lang === 'ar' ? 'English' : 'العربية'}
               onClick={() => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'))}
             >
               <Globe size={16} />
-              <span>{lang === 'ar' ? 'English' : 'العربية'}</span>
+              <span className="util-label">{lang === 'ar' ? 'English' : 'العربية'}</span>
             </button>
           </div>
         </aside>
@@ -2587,7 +2647,10 @@ export function App() {
               className={`board-column ${boardOnly ? 'is-board-only' : ''}`}
               style={
                 {
-                  width: `${zoomedBoardPx + (!boardOnly && mode === 'boss' ? 30 : 0)}px`,
+                  width: `${
+                    zoomedBoardPx +
+                    (!boardOnly && mode === 'boss' ? (viewportSize.w <= 600 ? 22 : 30) : 0)
+                  }px`,
                   ...(mode === 'boss' ? { '--boss-accent': boss.accentColor } : {}),
                 } as React.CSSProperties
               }
@@ -2781,6 +2844,56 @@ export function App() {
               </div>
 
               {(!boardOnly || showBarsInBoardOnly) && renderPlayerStrip(topIsBlack ? 'w' : 'b')}
+
+              {/* Compact Mobile/Tablet Boss Speech Strip in Board-Only Full-Screen Mode (< 1120px) */}
+              {boardOnly && mode === 'boss' && (
+                <div
+                  className={`fs-mobile-boss-strip ${telegraph ? 'is-telegraph' : ''}`}
+                  style={
+                    {
+                      '--boss-accent': boss.accentColor,
+                      '--boss-soft': boss.accentSoft,
+                    } as React.CSSProperties
+                  }
+                >
+                  <BossAvatar bossId={bossId} size={44} mood={bossMood} rounded={10} />
+                  <div className="fs-mobile-boss-body">
+                    <div className="fs-mobile-boss-top">
+                      <span className="fs-mobile-boss-name">{boss.name[lang]}</span>
+                      <span className="fs-mobile-timer" dir="ltr">
+                        {matchLive
+                          ? telegraph
+                            ? `${Math.max(0, telegraph.secondsLeft).toFixed(1)}s`
+                            : `${Math.max(0, Math.ceil(cheatCooldownSec))}s`
+                          : boss.element[lang]}
+                      </span>
+                    </div>
+                    <p className="fs-mobile-boss-msg">{bossMessage[lang]}</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Compact Mobile/Tablet PvP Power Dock in Board-Only Full-Screen Mode (< 1120px) */}
+              {boardOnly && mode === 'online' && matchLive && onlineLobby.rulesMode === 'powers' && (
+                <div className="fs-mobile-pvp-strip">
+                  <PvpPowerBar
+                    myPowers={myPvpPowers}
+                    charges={myPowerCharges}
+                    myColor={myOnlineColor}
+                    isMyTurn={currentTurn === myOnlineColor && !gameOver}
+                    usedPowerThisTurn={usedPowerThisTurn}
+                    canRewind={Boolean(onlineRewindRef.current[myOnlineColor])}
+                    targeting={powerTargeting}
+                    lang={lang}
+                    onStartPower={handleStartPvpPower}
+                    onSelectMiragePiece={(piece) =>
+                      setPowerTargeting((prev) => (prev ? { ...prev, miragePiece: piece } : null))
+                    }
+                    onConfirmMultiTarget={handleConfirmMultiTarget}
+                    onCancelTargeting={() => setPowerTargeting(null)}
+                  />
+                </div>
+              )}
             </section>
 
             {/* Right Chess.com Tactical Side Panel (hidden in Board-Only Mode) */}

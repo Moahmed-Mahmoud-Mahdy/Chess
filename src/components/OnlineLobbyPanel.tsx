@@ -324,7 +324,7 @@ export const OnlineLobbyPanel: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Independent PvP Power Loadout Picker (up to 3 powers!) */}
+      {/* Independent PvP Power Picker (1 signature power per player!) */}
       {lobby.rulesMode === 'powers' && (
         <div className="panel-section">
           <div className="section-label inline-between">
@@ -337,7 +337,10 @@ export const OnlineLobbyPanel: React.FC<Props> = ({
             {PVP_POWER_ORDER.map((pid) => {
               const def = PVP_POWERS[pid];
               const picked = myPowers.includes(pid);
-              const limitReached = !picked && myPowers.length >= lobby.maxPowersPerPlayer;
+              const limitReached =
+                lobby.maxPowersPerPlayer > 1 &&
+                !picked &&
+                myPowers.length >= lobby.maxPowersPerPlayer;
               return (
                 <button
                   key={pid}
@@ -353,9 +356,16 @@ export const OnlineLobbyPanel: React.FC<Props> = ({
                     <span className="pvp-pick-name">{def.name[lang]}</span>
                     <span className="pvp-pick-desc">{def.shortDesc[lang]}</span>
                   </div>
-                  <span className="pvp-pick-uses" dir="ltr">
-                    ×{def.maxUses}
-                  </span>
+                  <div className="pvp-pick-end">
+                    <span className="pvp-pick-uses" dir="ltr">
+                      ×{def.maxUses}
+                    </span>
+                    {picked && (
+                      <span className="pvp-pick-check" aria-hidden="true">
+                        <Check size={12} />
+                      </span>
+                    )}
+                  </div>
                 </button>
               );
             })}

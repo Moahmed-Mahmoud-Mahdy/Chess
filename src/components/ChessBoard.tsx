@@ -240,13 +240,14 @@ export const ChessBoard: React.FC<Props> = ({
 
   const handlePointerMove = (e: React.PointerEvent) => {
     if (!dragState) return;
+    const threshold = e.pointerType === 'touch' ? 9 : 4;
     setDragState((prev) =>
       prev
         ? {
             ...prev,
             x: e.clientX,
             y: e.clientY,
-            moved: prev.moved || Math.hypot(e.clientX - prev.x, e.clientY - prev.y) > 4,
+            moved: prev.moved || Math.hypot(e.clientX - prev.x, e.clientY - prev.y) > threshold,
           }
         : null,
     );

@@ -31,6 +31,7 @@ body,
   color: var(--text-primary);
   font-family: 'IBM Plex Sans Arabic', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
 }
 
 html[dir='rtl'] {
@@ -198,6 +199,18 @@ button {
 .rail-util-btn:hover {
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
+}
+
+.rail-theme-cycle-btn {
+  display: none;
+}
+
+.theme-mini-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1.5px solid rgba(255, 255, 255, 0.48);
+  flex-shrink: 0;
 }
 
 /* ==================== MAIN WORKSPACE ==================== */
@@ -538,10 +551,9 @@ button {
   opacity: 0.78;
 }
 
-@media (max-width: 1120px) {
-  .fs-flank {
-    display: none;
-  }
+.fs-mobile-boss-strip,
+.fs-mobile-pvp-strip {
+  display: none;
 }
 
 .arena-layout {
@@ -565,7 +577,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-width: 280px;
+  min-width: 0;
   flex-shrink: 0;
   transition: width 0.08s ease-out;
 }
@@ -1042,9 +1054,9 @@ button {
 
 .coord-rank {
   position: absolute;
-  top: 3px;
-  left: 4px;
-  font-size: 11px;
+  top: 2px;
+  left: 3px;
+  font-size: clamp(8.5px, 1.85vw, 11px);
   font-weight: 700;
   font-family: 'IBM Plex Sans', sans-serif;
   line-height: 1;
@@ -1054,9 +1066,9 @@ button {
 
 .coord-file {
   position: absolute;
-  bottom: 3px;
-  right: 4px;
-  font-size: 11px;
+  bottom: 2px;
+  right: 3px;
+  font-size: clamp(8.5px, 1.85vw, 11px);
   font-weight: 700;
   font-family: 'IBM Plex Sans', sans-serif;
   line-height: 1;
@@ -2442,7 +2454,7 @@ button {
 
 .compendium-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
   gap: 14px;
 }
 
@@ -2552,6 +2564,8 @@ button {
 .gameover-card {
   width: 100%;
   max-width: 380px;
+  max-height: 92dvh;
+  overflow-y: auto;
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
@@ -2621,7 +2635,7 @@ button {
 
 .gameover-stats {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 8px;
 }
 
@@ -2651,59 +2665,6 @@ button {
   flex-direction: column;
   gap: 8px;
 }
-
-/* ==================== RESPONSIVE ==================== */
-@media (max-width: 980px) {
-  .app-shell {
-    flex-direction: column;
-  }
-
-  .left-rail {
-    width: 100%;
-    flex-direction: row;
-    align-items: center;
-    padding: 10px 14px;
-    border-inline-end: none;
-    border-bottom: 1px solid var(--border-subtle);
-    flex-wrap: wrap;
-  }
-
-  .rail-nav {
-    flex-direction: row;
-    flex: initial;
-  }
-
-  .rail-footer {
-    flex-direction: row;
-    align-items: center;
-    padding-top: 0;
-    border-top: none;
-    margin-inline-start: auto;
-  }
-
-  .rail-theme-picker {
-    display: none;
-  }
-
-  .arena-layout {
-    flex-direction: column;
-    align-items: center;
-  }
-
-  .board-column:not(.is-board-only) {
-    width: min(94vw, 560px) !important;
-    min-width: 0;
-  }
-
-  .right-panel-column {
-    width: min(94vw, 560px);
-  }
-
-  .side-panel {
-    max-height: none;
-  }
-}
-
 
 /* ==================== ONLINE MULTIPLAYER LOBBY & PVP TARGETING ==================== */
 .online-panel {
@@ -3054,6 +3015,14 @@ button {
   overflow: hidden;
 }
 
+.pvp-pick-end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 .pvp-pick-uses {
   font-family: 'IBM Plex Mono', monospace;
   font-size: 11px;
@@ -3062,6 +3031,17 @@ button {
   background: rgba(255, 255, 255, 0.06);
   padding: 2px 6px;
   border-radius: 5px;
+}
+
+.pvp-pick-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--power-accent);
+  color: #161412;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .online-cta-stack {
@@ -3116,6 +3096,10 @@ button {
   gap: 6px;
 }
 
+.pvp-dock-buttons.is-single {
+  grid-template-columns: 1fr;
+}
+
 .pvp-dock-btn {
   position: relative;
   display: flex;
@@ -3127,6 +3111,43 @@ button {
   background: rgba(255, 255, 255, 0.04);
   border: 1.5px solid var(--power-accent);
   transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.pvp-dock-btn.is-single {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 9px 11px;
+  text-align: start;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--power-accent) 16%, transparent) 0%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+}
+
+.pvp-single-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pvp-dock-btn.is-single .pvp-dock-name {
+  text-align: start;
+  font-size: 13px;
+}
+
+.pvp-single-desc {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .pvp-dock-btn:hover:not(:disabled) {
@@ -3159,6 +3180,16 @@ button {
   color: #ffe285;
   padding: 0 4px;
   border-radius: 999px;
+}
+
+.pvp-dock-uses.is-single {
+  position: static;
+  margin-inline-start: auto;
+  flex-shrink: 0;
+  font-size: 13px;
+  padding: 4px 10px;
+  border: 1px solid var(--power-accent);
+  background: rgba(0, 0, 0, 0.45);
 }
 
 /* Active Targeting Banner */
@@ -3353,4 +3384,613 @@ button {
   font-family: 'IBM Plex Mono', monospace;
   font-size: 11px;
   font-weight: 700;
+}
+
+/* ==================== MULTI-DEVICE RESPONSIVE DESIGN ==================== */
+
+/* 1. Compact Laptops & Landscape Tablets (981px – 1199px) */
+@media (max-width: 1199px) {
+  .left-rail {
+    width: 156px;
+    padding: 12px 8px;
+  }
+
+  .brand-name {
+    font-size: 14px;
+  }
+
+  .brand-sub {
+    font-size: 10px;
+  }
+
+  .rail-nav-btn {
+    font-size: 13px;
+    padding: 9px 9px;
+    gap: 8px;
+  }
+
+  .main-workspace {
+    padding: 8px 12px;
+  }
+
+  .arena-layout {
+    gap: 12px;
+  }
+
+  .right-panel-column {
+    width: clamp(296px, 30vw, 336px);
+  }
+
+  .side-panel {
+    padding: 11px;
+  }
+}
+
+/* 2. Full-Screen Board-Only Flanking -> Compact Bottom Strip (< 1120px) */
+@media (max-width: 1119px) {
+  .fs-flank {
+    display: none;
+  }
+
+  .fs-mobile-boss-strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 11px;
+    margin-top: 4px;
+    border-radius: 13px;
+    background: linear-gradient(135deg, rgba(38, 36, 33, 0.92), rgba(22, 20, 18, 0.94));
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), 0 0 18px var(--boss-soft);
+  }
+
+  .fs-mobile-boss-strip.is-telegraph {
+    border-color: #ff5d52;
+    box-shadow: 0 10px 26px rgba(255, 93, 82, 0.35);
+  }
+
+  .fs-mobile-boss-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .fs-mobile-boss-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .fs-mobile-boss-name {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--boss-accent);
+  }
+
+  .fs-mobile-timer {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.1);
+    padding: 1px 7px;
+    border-radius: 999px;
+  }
+
+  .fs-mobile-boss-msg {
+    font-size: 12px;
+    color: var(--text-primary);
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .fs-mobile-pvp-strip {
+    display: block;
+    width: 100%;
+    margin-top: 4px;
+  }
+}
+
+/* 3. Tablets Portrait & Medium Viewports (601px – 980px) */
+@media (max-width: 980px) {
+  .app-shell {
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+
+  .left-rail {
+    position: sticky;
+    top: 0;
+    z-index: 45;
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-inline-end: none;
+    border-bottom: 1px solid var(--border-subtle);
+    background: rgba(33, 31, 28, 0.96);
+    backdrop-filter: blur(10px);
+  }
+
+  .rail-brand {
+    padding: 0;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .rail-nav {
+    flex-direction: row;
+    flex: 1;
+    justify-content: center;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .rail-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .rail-nav-btn {
+    padding: 7px 10px;
+    font-size: 13px;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .rail-footer {
+    flex-direction: row;
+    align-items: center;
+    padding-top: 0;
+    border-top: none;
+    gap: 5px;
+    margin-inline-start: auto;
+    flex-shrink: 0;
+  }
+
+  .rail-theme-picker {
+    display: none;
+  }
+
+  .rail-theme-cycle-btn {
+    display: inline-flex;
+  }
+
+  .rail-util-btn {
+    padding: 7px 8px;
+    min-width: 34px;
+    min-height: 34px;
+    justify-content: center;
+  }
+
+  .rail-util-btn .util-label {
+    display: none;
+  }
+
+  .main-workspace {
+    align-items: flex-start;
+    padding: 10px 12px 24px;
+  }
+
+  .main-workspace.is-board-only {
+    min-height: 100dvh;
+    padding: 60px 14px 20px;
+  }
+
+  .arena-layout {
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .right-panel-column {
+    width: min(100%, 580px);
+  }
+
+  .side-panel {
+    max-height: none;
+    height: auto;
+    overflow-y: visible;
+  }
+
+  .history-scroll {
+    max-height: 220px;
+  }
+}
+
+/* 4. Mobile Phones (<= 600px, down to 320px — Native Chess App Feel!) */
+@media (max-width: 600px) {
+  .left-rail {
+    padding: 6px 10px;
+    justify-content: space-between;
+  }
+
+  .brand-name {
+    font-size: 14.5px;
+  }
+
+  /* Transform primary nav into a thumb-friendly fixed bottom tab bar */
+  .rail-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 52;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    padding: 5px 6px calc(5px + env(safe-area-inset-bottom, 0px));
+    background: rgba(27, 25, 22, 0.97);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border-strong);
+    box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.45);
+    overflow: visible;
+  }
+
+  .rail-nav-btn {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 2px;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    border-radius: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .rail-nav-btn svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+
+  .main-workspace {
+    padding: 6px 8px calc(78px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .main-workspace.is-board-only {
+    padding: 56px 8px 18px;
+  }
+
+  .arena-layout {
+    gap: 10px;
+  }
+
+  .board-column {
+    gap: 5px;
+  }
+
+  .board-with-gauge {
+    gap: 5px;
+  }
+
+  .vertical-threat-bar {
+    width: 17px;
+  }
+
+  .vertical-threat-val {
+    font-size: 8.5px;
+    top: 3px;
+  }
+
+  .board-quick-toolbar {
+    gap: 6px;
+  }
+
+  .quick-focus-btn {
+    padding: 4px 9px;
+    font-size: 11.5px;
+  }
+
+  .board-resize-handle {
+    display: none;
+  }
+
+  /* Compact Player Bar on Mobile */
+  .player-bar {
+    border-radius: 8px;
+  }
+
+  .player-bar-main {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .player-identity {
+    gap: 7px;
+  }
+
+  .player-identity .boss-avatar-frame {
+    width: 34px !important;
+    height: 34px !important;
+    border-radius: 8px !important;
+  }
+
+  .human-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+  }
+
+  .human-avatar svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .player-name-row {
+    gap: 5px;
+  }
+
+  .player-name {
+    font-size: 13px;
+    max-width: 126px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .elo-pill {
+    font-size: 10.5px;
+  }
+
+  .diff-chip {
+    font-size: 10px;
+    padding: 1px 5px;
+  }
+
+  .captured-piece-slot {
+    width: 13px;
+    height: 14px;
+  }
+
+  .captured-piece-svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .clock-box {
+    font-size: 16px;
+    min-width: 66px;
+    padding: 4px 8px;
+  }
+
+  /* Compact Floating Board-Only HUD on Mobile */
+  .board-only-hud {
+    top: 8px;
+    gap: 4px;
+    padding: 4px 7px;
+    max-width: calc(100vw - 12px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .board-only-hud::-webkit-scrollbar {
+    display: none;
+  }
+
+  .hud-btn {
+    padding: 5px 8px;
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .hud-btn.hud-exit span {
+    display: none;
+  }
+
+  .hud-zoom-slider {
+    width: 64px;
+  }
+
+  .hud-pct-btn {
+    font-size: 11px;
+    min-width: 42px;
+    padding: 3px 6px;
+  }
+
+  .hud-icon-btn {
+    width: 26px;
+    height: 26px;
+  }
+
+  .hud-divider {
+    height: 14px;
+  }
+
+  /* Side Panel, Setup, Active Match & Online Lobby on Mobile */
+  .right-panel-column {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .side-panel {
+    padding: 11px 10px;
+    border-radius: var(--radius-md);
+    gap: 9px;
+  }
+
+  .boss-hero-banner {
+    gap: 10px;
+    padding: 9px;
+  }
+
+  .boss-showcase-name {
+    font-size: 15.5px;
+  }
+
+  .boss-tile-name {
+    font-size: 10.5px;
+  }
+
+  .difficulty-row {
+    gap: 4px;
+  }
+
+  .diff-btn {
+    padding: 7px 2px;
+  }
+
+  .diff-btn-label {
+    font-size: 11px;
+  }
+
+  .diff-btn-elo {
+    font-size: 9.5px;
+  }
+
+  .shield-mode-grid {
+    gap: 6px;
+  }
+
+  .mode-card {
+    padding: 8px;
+  }
+
+  .mode-card-head {
+    font-size: 12px;
+  }
+
+  .mode-card-sub {
+    font-size: 10.5px;
+  }
+
+  .pvp-power-picker-grid {
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  /* Prevent iOS Safari zoom on input focus */
+  .online-input {
+    font-size: 16px;
+    padding: 9px 10px;
+  }
+
+  .room-code-val {
+    font-size: 17px;
+  }
+
+  .promo-dialog {
+    padding: 12px;
+  }
+
+  .promo-btn {
+    width: 52px;
+    height: 52px;
+  }
+
+  .promo-svg {
+    width: 40px;
+    height: 40px;
+  }
+
+  .compendium-title {
+    font-size: 20px;
+  }
+
+  .compendium-card {
+    padding: 12px;
+  }
+
+  .compendium-tiers {
+    gap: 4px;
+  }
+
+  .gameover-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 75;
+    padding: 16px;
+  }
+
+  .gameover-card {
+    padding: 15px;
+    gap: 10px;
+  }
+
+  .gameover-title {
+    font-size: 17px;
+  }
+
+  .board-toast {
+    font-size: 12px;
+    padding: 7px 13px;
+    max-width: calc(100vw - 20px);
+  }
+
+  .app-shell.is-board-only .board-toast {
+    top: 56px;
+  }
+}
+
+/* 5. Extra-Small Phones (<= 390px) */
+@media (max-width: 390px) {
+  .shield-mode-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .online-players-row {
+    grid-template-columns: 1fr;
+  }
+
+  .match-controls {
+    gap: 5px;
+  }
+
+  .ctrl-btn {
+    padding: 8px 6px;
+    font-size: 11.5px;
+  }
+
+  .hud-zoom-slider {
+    display: none;
+  }
+
+  .player-name {
+    max-width: 102px;
+  }
+}
+
+/* 6. Short Landscape Phones (height <= 500px) */
+@media (max-height: 500px) and (max-width: 980px) {
+  .left-rail {
+    position: static;
+    padding: 5px 10px;
+  }
+
+  .main-workspace {
+    padding-top: 6px;
+  }
+
+  .player-bar-main {
+    padding: 4px 8px;
+  }
+
+  .clock-box {
+    font-size: 15px;
+    padding: 3px 8px;
+  }
 }
