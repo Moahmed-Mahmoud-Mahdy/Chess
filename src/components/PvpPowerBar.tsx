@@ -1,0 +1,163 @@
+import React from 'react';
+import type { Color, PieceSymbol } from 'chess.js';
+import { Check, Sparkles, X } from 'lucide-react';
+import type {
+  Language,
+  PowerTargetingState,
+  PvpPowerId,
+} from '../types/game';
+import { PVP_POWERS } from '../data/pvpPowers';
+import { t } from '../data/i18n';
+import { BossAvatar } from './BossAvatar';
+import { ChessPieceSvg } from './ChessPieceSvg';
+
+interface Props {
+  myPowers: PvpPowerId[];
+  charges: Partial<Record<PvpPowerId, number>>;
+  myColor: Color;
+  isMyTurn: boolean;
+  usedPowerThisTurn: boolean;
+  canRewind: boolean;
+  targeting: PowerTargetingState | null;
+  lang: Language;
+  onStartPower: (powerId: PvpPowerId) => void;
+  onSelectMiragePiece: (piece: PieceSymbol) => void;
+  onConfirmMultiTarget: () => void;
+  onCancelTargeting: () => void;
+}
+
+const MIRAGE_OPTIONS: PieceSymbol[] = ['q', 'r', 'b', 'n'];
+
+export const PvpPowerBar: React.FC<Props> = ({
+  myPowers,
+  charges,
+  myColor,
+  isMyTurn,
+  usedPowerThisTurn,
+  canRewind,
+  targeting,
+  lang,
+  onStartPower,
+  onSelectMiragePiece,
+  onConfirmMultiTarget,
+  onCancelTargeting,
+}) => {
+  if (myPowers.length === 0) return null;
+
+  // Active Manual Targeting Banner
+  if (targeting) {
+    const def = PVP_POWERS[targeting.powerId];
+    let stepPrompt = def.targetingHint[lang];
+
+    if (targeting.powerId === 'water') {
+      stepPrompt =
+        targeting.step === 'pick_source'
+          ? t('targetWaterStep1', lang)
+          : t('targetWaterStep2', lang);
+    } else if (targeting.powerId === 'volcano') {
+      stepPrompt = `${t('targetVolcanoStep', lang)} (${targeting.selectedSquares.length}/${targeting.maxSquares})`;
+    } else if (targeting.powerId === 'shadow') {
+      stepPrompt = `${t('targetShadowStep', lang)} (${targeting.selectedSquares.length}/${targeting.maxSquares})`;
+    }
+
+    const canConfirmEarly =
+      (targeting.powerId === 'volcano' || targeting.powerId === 'shadow') &&
+      targeting.selectedSquares.length > 0;
+
+    return (
+      <div
+        className="pvp-targeting-banner"
+        style={{ '--power-accent': def.accentColor } as React.CSSProperties}
+      >
+        <div className="targeting-top-row">
+          <div className="targeting-title">
+            <Sparkles size={15} color={def.accentColor} />
+            <span>{def.name[lang]}</span>
+          </div>
+          <button type="button" className="targeting-cancel-btn" onClick={onCancelTargeting}>
+            <X size={14} />
+            <span>{t('cancelTarget', lang)}</span>
+          </button>
+        </div>
+
+        <p className="targeting-instruction">{stepPrompt}</p>
+
+        {/* Piece Type Picker for Plant Mirage */}
+        {targeting.powerId === 'shadow' && (
+          <div className="mirage-piece-picker">
+            <span className="mirage-picker-lbl">{t('chooseMiragePiece', lang)}:</span>
+            <div className="mirage-piece-btns">
+              {MIRAGE_OPTIONS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={`mirage-piece-btn ${targeting.miragePiece === p ? 'is-active' : ''}`}
+                  onClick={() => onSelectMiragePiece(p)}
+                >
+                  <ChessPieceSvg type={p} color={myColor} className="mirage-piece-svg" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {canConfirmEarly && (
+          <button type="button" className="targeting-confirm-btn" onClick={onConfirmMultiTarget}>
+            <Check size={15} />
+            <span>
+              {t('confirmCast', lang)} ({targeting.selectedSquares.length})
+            </span>
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="pvp-power-dock">
+      <div className="pvp-dock-head">
+        <span className="pvp-dock-title">
+          <Sparkles size={13} color="#f5c443" />
+          {t('yourPowersDock', lang)}
+        </span>
+        <span className="pvp-dock-hint">
+          {!isMyTurn
+            ? t('waitYourTurnPower', lang)
+            : usedPowerThisTurn
+            ? t('onePowerPerTurn', lang)
+            : t('clickPowerToAim', lang)}
+        </span>
+      </div>
+
+      <div className="pvp-dock-buttons">
+        {myPowers.map((pid) => {
+          const def = PVP_POWERS[pid];
+          const left = charges[pid] ?? 0;
+          const disabled =
+            !isMyTurn ||
+            usedPowerThisTurn ||
+            left <= 0 ||
+            (pid === 'time' && !canRewind);
+
+          return (
+            <button
+              key={pid}
+              type="button"
+              disabled={disabled}
+              className="pvp-dock-btn"
+              style={{ '--power-accent': def.accentColor } as React.CSSProperties}
+              onClick={() => onStartPower(pid)}
+              title={def.shortDesc[lang]}
+            >
+              <BossAvatar bossId={pid} size={30} mood={disabled ? 'neutral' : 'cheating'} rounded={6} />
+              <span className="pvp-dock-name">{def.name[lang]}</span>
+              <span className="pvp-dock-uses" dir="ltr">
+                {left}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
