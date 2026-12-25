@@ -456,6 +456,8 @@ button {
   flex-direction: column;
   gap: 10px;
   padding: 15px 14px;
+  max-height: calc(100dvh - 108px);
+  overflow-y: auto;
   border-radius: 16px;
   background: linear-gradient(180deg, rgba(38, 36, 33, 0.88) 0%, rgba(24, 22, 20, 0.92) 100%);
   backdrop-filter: blur(10px);
@@ -2942,6 +2944,8 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .power-count-selector {
@@ -3016,7 +3020,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 220px;
+  max-height: 260px;
   overflow-y: auto;
   padding-inline-end: 2px;
 }
@@ -3130,6 +3134,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -3312,6 +3317,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -4014,6 +4020,65 @@ button {
     overflow-y: visible;
   }
 
+  /* Responsive 9-power count selector, dock & new board FX overlays on phones */
+  .power-count-selector {
+    gap: 4px;
+  }
+
+  .count-pill-btn {
+    padding: 7px 0;
+    min-height: 34px;
+  }
+
+  .pvp-power-dock {
+    padding: 8px;
+  }
+
+  .pvp-dock-buttons {
+    gap: 5px;
+  }
+
+  .pvp-dock-btn {
+    padding: 6px 3px;
+  }
+
+  .pvp-dock-btn.is-single {
+    padding: 8px 9px;
+  }
+
+  .pvp-dock-name {
+    font-size: 10px;
+  }
+
+  .fs-mobile-pvp-strip .pvp-dock-buttons {
+    max-height: 196px;
+    overflow-y: auto;
+  }
+
+  .sq-shielded-overlay {
+    inset: 2px;
+    border-width: 2px;
+  }
+
+  .shielded-badge {
+    font-size: 9px;
+    padding: 1px 2px;
+  }
+
+  .sq-own-trap-marker {
+    inset: 3px;
+  }
+
+  .own-trap-icon {
+    font-size: 11px;
+  }
+
+  .frozen-badge,
+  .lava-timer {
+    font-size: 8.5px;
+    padding: 0 3px;
+  }
+
   /* Prevent iOS Safari zoom on input focus */
   .online-input {
     font-size: 16px;
@@ -4079,6 +4144,20 @@ button {
 
 /* 5. Extra-Small Phones (<= 390px) */
 @media (max-width: 390px) {
+  .power-count-selector {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .count-pill-btn {
+    min-height: 36px;
+    font-size: 13px;
+  }
+
+  .pvp-dock-name {
+    font-size: 9.5px;
+  }
+
   .shield-mode-grid {
     grid-template-columns: 1fr;
   }
