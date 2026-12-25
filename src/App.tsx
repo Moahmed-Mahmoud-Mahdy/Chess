@@ -45,7 +45,7 @@ import type {
   TelegraphState,
 } from './types/game';
 import { BOARD_THEMES, BOSSES, DIFFICULTY_META, pickDialogue } from './data/bosses';
-import { createInitialCharges, PVP_POWERS } from './data/pvpPowers';
+import { createInitialCharges, PVP_POWER_ORDER, PVP_POWERS } from './data/pvpPowers';
 import { t } from './data/i18n';
 import {
   buildTelegraph,
@@ -60,8 +60,11 @@ import {
   getPvpFilteredLegalMoves,
   getValidEmptyTargetSquares,
   getValidFreezeTargets,
+  getValidShieldTargets,
   getValidSlideDestinations,
   getValidSlideSources,
+  getValidSwapPartners,
+  getValidSwapSources,
 } from './engine/pvpPowerEngine';
 import { OnlineRoomTransport } from './network/onlineTransport';
 import { computeBestMove, type AIRequest, type AIResponse } from './engine/chessAI';
@@ -469,6 +472,8 @@ export function App() {
         ...curEffects,
         frozenPieces: [...curEffects.frozenPieces],
         lavaTiles: [...curEffects.lavaTiles],
+        shieldedPieces: [...(curEffects.shieldedPieces ?? [])],
+        hiddenTraps: [...(curEffects.hiddenTraps ?? [])],
       };
 
       if (patched.frozenPieces.some((f) => (f.ownerColor ?? 'w') === turn)) {
@@ -483,6 +488,13 @@ export function App() {
         showToast(
           { ar: 'خمدت الحمم لفتح طريق للملك!', en: 'Lava cooled down to clear a legal path!' },
           '#e85d2a',
+        );
+      }
+      if (checkFiltered(patched).length === 0 && patched.shieldedPieces.some((s) => s.ownerColor !== turn)) {
+        patched.shieldedPieces = patched.shieldedPieces.filter((s) => s.ownerColor === turn);
+        showToast(
+          { ar: 'الكش الشديد كسر درع الحصن!', en: 'Check pressure shattered the Aegis Shield!' },
+          '#2dd4bf',
         );
       }
       return patched;
@@ -990,8 +1002,11 @@ export function App() {
         };
       }
 
-      // Check if player moved onto a Phantom Mirage decoy square!
+      // Check if player moved onto a Phantom Mirage decoy or Enemy Hidden Trap!
       const hitDecoy = effectsRef.current.phantomClones.find((c) => c.square === to);
+      const hitTrap = (effectsRef.current.hiddenTraps ?? []).find(
+        (tr) => tr.square === to && tr.ownerColor !== curTurn,
+      );
 
       let executed: Move | null = null;
       try {
@@ -1061,8 +1076,12 @@ export function App() {
         setUsedPowerThisTurn(false);
       }
 
-      // Update active cheat effects on mover's turn (thaw countdown for mover's frozen pieces, remove captured frozen piece)
-      let nextEffects: ActiveCheatEffects = { ...effectsRef.current };
+      // Update active cheat effects on mover's turn (thaw countdown, Aegis Shield carry/expiry, Hidden Trap)
+      let nextEffects: ActiveCheatEffects = {
+        ...effectsRef.current,
+        shieldedPieces: [...(effectsRef.current.shieldedPieces ?? [])],
+        hiddenTraps: [...(effectsRef.current.hiddenTraps ?? [])],
+      };
       if (nextEffects.frozenPieces.length > 0) {
         nextEffects.frozenPieces = nextEffects.frozenPieces
           .filter((fp) => fp.square !== to)
@@ -1071,8 +1090,70 @@ export function App() {
           )
           .filter((fp) => fp.turnsLeft > 0);
       }
+      if (nextEffects.shieldedPieces.length > 0) {
+        nextEffects.shieldedPieces = nextEffects.shieldedPieces
+          .filter((sp) => sp.square !== to)
+          .map((sp) => {
+            if (sp.ownerColor === curTurn && sp.square === from) {
+              return { ...sp, square: to };
+            }
+            if (sp.ownerColor !== curTurn) {
+              return { ...sp, turnsLeft: sp.turnsLeft - 1 };
+            }
+            return sp;
+          })
+          .filter((sp) => sp.turnsLeft > 0);
+      }
 
-      if (hitDecoy) {
+      let syncWClock = whiteClockRef.current;
+      let syncBClock = blackClockRef.current;
+
+      if (hitTrap) {
+        nextEffects.hiddenTraps = nextEffects.hiddenTraps.filter(
+          (tr) => !(tr.square === to && tr.ownerColor !== curTurn),
+        );
+        if (executed.piece !== 'k') {
+          nextEffects.frozenPieces = nextEffects.frozenPieces.filter((fp) => fp.square !== to);
+          nextEffects.frozenPieces.push({ square: to, turnsLeft: 2, ownerColor: curTurn });
+        }
+        nextEffects.lastBurst = {
+          id: curTs,
+          kind: 'trap_trigger',
+          squares: [to],
+          timestamp: curTs,
+        };
+        if (curTurn === 'w') {
+          syncWClock = Math.max(10, syncWClock - 8);
+          syncBClock = syncBClock + 8;
+        } else {
+          syncBClock = Math.max(10, syncBClock - 8);
+          syncWClock = syncWClock + 8;
+        }
+        setWhiteClock(syncWClock);
+        setBlackClock(syncBClock);
+        soundEngine.playTrapTrigger();
+        const trapMsg = {
+          ar:
+            executed.piece === 'k'
+              ? `💥 فخ مخفي انفجر على ${to}! تم سرقة 8 ثواني من وقتك!`
+              : `💥 فخ مخفي انفجر على ${to}! القطعة اتجمّدت دورين وخصمك سرق 8 ثواني!`,
+          en:
+            executed.piece === 'k'
+              ? `💥 Hidden Trap sprung on ${to}! 8 seconds stolen!`
+              : `💥 Hidden Trap sprung on ${to}! Piece frozen 2 turns & 8s stolen!`,
+        };
+        showToast(trapMsg, '#f43f5e');
+        setCheatLogs((prev) => [
+          ...prev,
+          {
+            id: `${curTs}-trap`,
+            moveNumber,
+            type: 'cheat',
+            text: trapMsg,
+            accentColor: '#f43f5e',
+          },
+        ]);
+      } else if (hitDecoy) {
         nextEffects.phantomClones = nextEffects.phantomClones.filter((c) => c.square !== to);
         nextEffects.lastBurst = {
           id: curTs,
@@ -1121,8 +1202,8 @@ export function App() {
           from: executed.from,
           to: executed.to,
           promotion: executed.promotion,
-          whiteClock: whiteClockRef.current,
-          blackClock: blackClockRef.current,
+          whiteClock: syncWClock,
+          blackClock: syncBClock,
         });
       }
 
@@ -1228,6 +1309,15 @@ export function App() {
         case 'time':
           soundEngine.playTimeWarp();
           break;
+        case 'lightning':
+          soundEngine.playLightningSwap();
+          break;
+        case 'shield':
+          soundEngine.playShieldBlock();
+          break;
+        case 'trap':
+          soundEngine.playTrapPlant();
+          break;
       }
 
       if (res.newFen) {
@@ -1321,6 +1411,9 @@ export function App() {
       };
 
       const hitDecoy = effectsRef.current.phantomClones.find((c) => c.square === to);
+      const hitTrap = (effectsRef.current.hiddenTraps ?? []).find(
+        (tr) => tr.square === to && tr.ownerColor !== curTurn,
+      );
       let executed: Move | null = null;
       try {
         executed = chess.move({ from, to, promotion: promotion ?? 'q' });
@@ -1379,7 +1472,11 @@ export function App() {
         skipSlide: false,
       });
 
-      let nextEffects: ActiveCheatEffects = { ...effectsRef.current };
+      let nextEffects: ActiveCheatEffects = {
+        ...effectsRef.current,
+        shieldedPieces: [...(effectsRef.current.shieldedPieces ?? [])],
+        hiddenTraps: [...(effectsRef.current.hiddenTraps ?? [])],
+      };
       if (nextEffects.frozenPieces.length > 0) {
         nextEffects.frozenPieces = nextEffects.frozenPieces
           .filter((fp) => fp.square !== to)
@@ -1388,8 +1485,58 @@ export function App() {
           )
           .filter((fp) => fp.turnsLeft > 0);
       }
+      if (nextEffects.shieldedPieces.length > 0) {
+        nextEffects.shieldedPieces = nextEffects.shieldedPieces
+          .filter((sp) => sp.square !== to)
+          .map((sp) => {
+            if (sp.ownerColor === curTurn && sp.square === from) {
+              return { ...sp, square: to };
+            }
+            if (sp.ownerColor !== curTurn) {
+              return { ...sp, turnsLeft: sp.turnsLeft - 1 };
+            }
+            return sp;
+          })
+          .filter((sp) => sp.turnsLeft > 0);
+      }
 
-      if (hitDecoy) {
+      if (hitTrap) {
+        nextEffects.hiddenTraps = nextEffects.hiddenTraps.filter(
+          (tr) => !(tr.square === to && tr.ownerColor !== curTurn),
+        );
+        if (executed.piece !== 'k') {
+          nextEffects.frozenPieces = nextEffects.frozenPieces.filter((fp) => fp.square !== to);
+          nextEffects.frozenPieces.push({ square: to, turnsLeft: 2, ownerColor: curTurn });
+        }
+        nextEffects.lastBurst = {
+          id: curTs,
+          kind: 'trap_trigger',
+          squares: [to],
+          timestamp: curTs,
+        };
+        soundEngine.playTrapTrigger();
+        const trapMsg = {
+          ar:
+            executed.piece === 'k'
+              ? `💥 خصمك وقع في الفخ المخفي على ${to}! كسبت 8 ثواني!`
+              : `💥 خصمك وقع في الفخ المخفي على ${to}! قطعته اتجمّدت دورين وكسبت 8 ثواني!`,
+          en:
+            executed.piece === 'k'
+              ? `💥 Rival triggered your Hidden Trap on ${to}! +8s gained!`
+              : `💥 Rival hit your Hidden Trap on ${to}! Piece frozen 2 turns & +8s gained!`,
+        };
+        showToast(trapMsg, '#f43f5e');
+        setCheatLogs((prev) => [
+          ...prev,
+          {
+            id: `${curTs}-trap`,
+            moveNumber,
+            type: 'cheat',
+            text: trapMsg,
+            accentColor: '#f43f5e',
+          },
+        ]);
+      } else if (hitDecoy) {
         nextEffects.phantomClones = nextEffects.phantomClones.filter((c) => c.square !== to);
         nextEffects.lastBurst = {
           id: curTs,
@@ -1540,8 +1687,8 @@ export function App() {
         soundEngine.playCheck();
         showToast(
           {
-            ar: 'تم الاتصال بالروم! كل لاعب يختار قدرته وابدأوا!',
-            en: 'Connected to room! Each player picks 1 power!',
+            ar: 'تم الاتصال بالروم! اختاروا عدد القدرات وابدأوا!',
+            en: 'Connected to room! Choose power count and play!',
           },
           '#81b64c',
         );
@@ -1643,6 +1790,50 @@ export function App() {
     onlineLobbyRef.current = next;
     transportRef.current?.send({ type: 'LOBBY_SYNC', lobby: next });
   }, []);
+
+  const handleChangeMaxPowers = useCallback(
+    (count: number) => {
+      if (onlineRoleRef.current !== 'host') return;
+      const clamped = Math.min(PVP_POWER_ORDER.length, Math.max(1, count));
+      const cur = onlineLobbyRef.current;
+      // If Host picks all 6 powers, auto-select all 6 for convenience (players can still toggle any off);
+      // if lowering the cap, trim both rosters cleanly to stay within the new limit.
+      const nextHostPowers =
+        clamped === PVP_POWER_ORDER.length
+          ? [...PVP_POWER_ORDER]
+          : cur.hostPowers.slice(0, clamped);
+      const nextGuestPowers =
+        clamped === PVP_POWER_ORDER.length
+          ? [...PVP_POWER_ORDER]
+          : cur.guestPowers.slice(0, clamped);
+
+      updateHostLobby({
+        maxPowersPerPlayer: clamped,
+        hostPowers: nextHostPowers.length > 0 ? nextHostPowers : ['water'],
+        guestPowers: nextGuestPowers.length > 0 ? nextGuestPowers : ['ice'],
+        guestReady: false,
+      });
+    },
+    [updateHostLobby],
+  );
+
+  const handleSelectAllOnlinePowers = useCallback(() => {
+    const cur = onlineLobbyRef.current;
+    const all = PVP_POWER_ORDER.slice(0, cur.maxPowersPerPlayer);
+    if (onlineRoleRef.current === 'host') {
+      updateHostLobby({ hostPowers: all });
+    } else {
+      const nextLobby = { ...cur, guestPowers: all, guestReady: false };
+      setOnlineLobby(nextLobby);
+      onlineLobbyRef.current = nextLobby;
+      transportRef.current?.send({
+        type: 'GUEST_UPDATE',
+        powers: all,
+        ready: false,
+        name: localNameRef.current,
+      });
+    }
+  }, [updateHostLobby]);
 
   const handleToggleOnlinePower = useCallback(
     (powerId: PvpPowerId) => {
@@ -1766,6 +1957,57 @@ export function App() {
         return;
       }
 
+      if (powerId === 'lightning') {
+        const sources = getValidSwapSources(chess, myOnlineColorRef.current);
+        if (sources.length === 0) {
+          soundEngine.playIllegal();
+          showToast(
+            { ar: 'لازم يكون عندك قطعتين على الأقل (غير الملك) متاحين للتبديل!', en: 'Need at least 2 swappable non-king pieces!' },
+            '#ffd43b',
+          );
+          return;
+        }
+        setPowerTargeting({
+          powerId: 'lightning',
+          step: 'pick_source',
+          selectedSquares: [],
+          maxSquares: 1,
+          miragePiece: 'q',
+        });
+        return;
+      }
+
+      if (powerId === 'shield') {
+        const targets = getValidShieldTargets(chess, myOnlineColorRef.current, effectsRef.current);
+        if (targets.length === 0) {
+          soundEngine.playIllegal();
+          showToast(
+            { ar: 'مفيش قطعة متاحة لتحصينها بدرع الحصن دلوقتي!', en: 'No own piece available to shield right now!' },
+            '#2dd4bf',
+          );
+          return;
+        }
+        setPowerTargeting({
+          powerId: 'shield',
+          step: 'pick_squares',
+          selectedSquares: [],
+          maxSquares: 1,
+          miragePiece: 'q',
+        });
+        return;
+      }
+
+      if (powerId === 'trap') {
+        setPowerTargeting({
+          powerId: 'trap',
+          step: 'pick_squares',
+          selectedSquares: [],
+          maxSquares: 2,
+          miragePiece: 'q',
+        });
+        return;
+      }
+
       // shadow (Plant Mirage)
       setPowerTargeting({
         powerId: 'shadow',
@@ -1788,6 +2030,9 @@ export function App() {
     if (powerTargeting.powerId === 'ice') {
       return getValidFreezeTargets(chess, opp, effects);
     }
+    if (powerTargeting.powerId === 'shield') {
+      return getValidShieldTargets(chess, myOnlineColor, effects);
+    }
     if (powerTargeting.powerId === 'water') {
       if (powerTargeting.step === 'pick_source') {
         return getValidSlideSources(chess, opp);
@@ -1797,7 +2042,22 @@ export function App() {
       }
       return [];
     }
-    return getValidEmptyTargetSquares(chess, effects, now, powerTargeting.selectedSquares);
+    if (powerTargeting.powerId === 'lightning') {
+      if (powerTargeting.step === 'pick_source') {
+        return getValidSwapSources(chess, myOnlineColor);
+      }
+      if (powerTargeting.step === 'pick_dest' && powerTargeting.sourceSquare) {
+        return getValidSwapPartners(chess, myOnlineColor, powerTargeting.sourceSquare);
+      }
+      return [];
+    }
+    return getValidEmptyTargetSquares(
+      chess,
+      effects,
+      now,
+      powerTargeting.selectedSquares,
+      powerTargeting.powerId === 'trap' ? myOnlineColor : undefined,
+    );
   }, [effects, fen, mode, myOnlineColor, now, powerTargeting]);
 
   const handleBoardPowerTargetClick = useCallback(
@@ -1805,18 +2065,18 @@ export function App() {
       if (!powerTargeting) return;
       const validSet = new Set(powerValidTargets);
 
-      // 1. Targeted Freeze (1 click)
-      if (powerTargeting.powerId === 'ice') {
+      // 1. Single-click targeted powers (Targeted Freeze / Aegis Shield)
+      if (powerTargeting.powerId === 'ice' || powerTargeting.powerId === 'shield') {
         if (!validSet.has(sq)) {
           soundEngine.playIllegal();
           return;
         }
-        applyPvpPowerCast(myOnlineColor, 'ice', undefined, [sq], undefined, true);
+        applyPvpPowerCast(myOnlineColor, powerTargeting.powerId, undefined, [sq], undefined, true);
         return;
       }
 
-      // 2. Tidal Slide (2 steps: pick enemy piece -> pick nearby empty square)
-      if (powerTargeting.powerId === 'water') {
+      // 2. Two-step powers (Tidal Slide & Lightning Swap)
+      if (powerTargeting.powerId === 'water' || powerTargeting.powerId === 'lightning') {
         if (powerTargeting.step === 'pick_source') {
           if (!validSet.has(sq)) {
             soundEngine.playIllegal();
@@ -1845,7 +2105,14 @@ export function App() {
             soundEngine.playIllegal();
             return;
           }
-          applyPvpPowerCast(myOnlineColor, 'water', powerTargeting.sourceSquare, [sq], undefined, true);
+          applyPvpPowerCast(
+            myOnlineColor,
+            powerTargeting.powerId,
+            powerTargeting.sourceSquare,
+            [sq],
+            undefined,
+            true,
+          );
           return;
         }
       }
@@ -1940,6 +2207,21 @@ export function App() {
         }
       }
 
+      // Clicking an enemy piece protected by Aegis Shield while a piece is selected -> feedback toast
+      if (
+        selectedSquare &&
+        (effects.shieldedPieces ?? []).some(
+          (s) => s.square === sq && s.ownerColor !== turn && s.turnsLeft > 0,
+        )
+      ) {
+        soundEngine.playIllegal();
+        showToast(
+          { ar: '🛡️ القطعة دي محمية بدرع الحصن — لا يمكن أكلها في الدور ده!', en: '🛡️ That piece is protected by Aegis Shield!' },
+          '#2dd4bf',
+        );
+        return;
+      }
+
       // Clicking a lava square blocking current player while a piece is selected -> feedback toast
       if (
         selectedSquare &&
@@ -1975,7 +2257,7 @@ export function App() {
         setSelectedSquare(null);
       }
     },
-    [effects.frozenPieces, effects.lavaTiles, effects.phantomClones, gameOver, matchLive, mode, myOnlineColor, now, powerTargeting, selectedSquare, showToast],
+    [effects.frozenPieces, effects.lavaTiles, effects.phantomClones, effects.shieldedPieces, gameOver, matchLive, mode, myOnlineColor, now, powerTargeting, selectedSquare, showToast],
   );
 
   const handleAttemptMove = useCallback(
@@ -1985,6 +2267,21 @@ export function App() {
       const turn = chess.turn();
       if (mode === 'boss' && turn !== 'w') return;
       if (mode === 'online' && turn !== myOnlineColor) return;
+
+      // Check Aegis Shield capture protection
+      if (
+        mode === 'online' &&
+        (effects.shieldedPieces ?? []).some(
+          (s) => s.square === to && s.ownerColor !== turn && s.turnsLeft > 0,
+        )
+      ) {
+        soundEngine.playIllegal();
+        showToast(
+          { ar: '🛡️ القطعة دي محمية بدرع الحصن — لا يمكن أكلها في الدور ده!', en: '🛡️ That piece is protected by Aegis Shield!' },
+          '#2dd4bf',
+        );
+        return;
+      }
 
       // Check Lava block for active player
       if (
@@ -2966,6 +3263,7 @@ export function App() {
                     onJoinRoom={handleJoinOnlineRoom}
                     onLeaveRoom={handleLeaveOnlineRoom}
                     onChangeRulesMode={(rules) => updateHostLobby({ rulesMode: rules })}
+                    onChangeMaxPowers={handleChangeMaxPowers}
                     onChangeTimeControl={(sec) => {
                       updateHostLobby({ timeControlSec: sec });
                       setTimeControlSec(sec);
@@ -2976,6 +3274,7 @@ export function App() {
                       updateHostLobby({ hostColor: onlineLobby.hostColor === 'w' ? 'b' : 'w' })
                     }
                     onTogglePower={handleToggleOnlinePower}
+                    onSelectAllPowers={handleSelectAllOnlinePowers}
                     onToggleReady={handleToggleGuestReady}
                     onStartOnlineMatch={handleStartOnlineMatch}
                   />

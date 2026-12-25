@@ -38,6 +38,8 @@ export function createEmptyEffects(): ActiveCheatEffects {
     frozenPieces: [],
     lavaTiles: [],
     phantomClones: [],
+    shieldedPieces: [],
+    hiddenTraps: [],
     doubleTurnPending: false,
   };
 }

@@ -23,7 +23,7 @@ import type {
 import { PVP_POWER_ORDER, PVP_POWERS } from '../data/pvpPowers';
 import { generateRoomId, normalizeRoomId } from '../network/onlineTransport';
 import { t } from '../data/i18n';
-import { BossAvatar } from './BossAvatar';
+import { PowerAvatar } from './PowerAvatar';
 
 interface Props {
   status: OnlineConnectionStatus;
@@ -37,12 +37,16 @@ interface Props {
   onJoinRoom: (roomId: string) => void;
   onLeaveRoom: () => void;
   onChangeRulesMode: (rules: OnlineRulesMode) => void;
+  onChangeMaxPowers: (count: number) => void;
   onChangeTimeControl: (sec: number) => void;
   onToggleSwapColors: () => void;
   onTogglePower: (powerId: PvpPowerId) => void;
+  onSelectAllPowers: () => void;
   onToggleReady: () => void;
   onStartOnlineMatch: () => void;
 }
+
+const POWER_COUNT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
 const TIME_OPTIONS = [
   { sec: 300, label: { ar: '5 د', en: '5m' } },
@@ -62,9 +66,11 @@ export const OnlineLobbyPanel: React.FC<Props> = ({
   onJoinRoom,
   onLeaveRoom,
   onChangeRulesMode,
+  onChangeMaxPowers,
   onChangeTimeControl,
   onToggleSwapColors,
   onTogglePower,
+  onSelectAllPowers,
   onToggleReady,
   onStartOnlineMatch,
 }) => {
@@ -324,53 +330,91 @@ export const OnlineLobbyPanel: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Independent PvP Power Picker (1 signature power per player!) */}
+      {/* Powers Count (1..6) + Independent PvP Power Picker */}
       {lobby.rulesMode === 'powers' && (
-        <div className="panel-section">
-          <div className="section-label inline-between">
-            <span>{t('pickYourPowers', lang)}</span>
-            <span className="power-count-pill" dir="ltr">
-              {myPowers.length} / {lobby.maxPowersPerPlayer}
-            </span>
-          </div>
-          <div className="pvp-power-picker-grid">
-            {PVP_POWER_ORDER.map((pid) => {
-              const def = PVP_POWERS[pid];
-              const picked = myPowers.includes(pid);
-              const limitReached =
-                lobby.maxPowersPerPlayer > 1 &&
-                !picked &&
-                myPowers.length >= lobby.maxPowersPerPlayer;
-              return (
+        <>
+          <div className="panel-section">
+            <div className="section-label">
+              {t('powersCountLabel', lang)}
+              {!isHost && <span className="host-only-hint"> ({t('hostSetsMode', lang)})</span>}
+            </div>
+            <div className="power-count-selector" dir="ltr">
+              {POWER_COUNT_OPTIONS.map((count) => (
                 <button
-                  key={pid}
+                  key={count}
                   type="button"
-                  disabled={limitReached}
-                  className={`pvp-pick-card ${picked ? 'is-picked' : ''}`}
-                  style={{ '--power-accent': def.accentColor } as React.CSSProperties}
-                  onClick={() => onTogglePower(pid)}
-                  title={def.shortDesc[lang]}
+                  disabled={!isHost}
+                  className={`count-pill-btn ${lobby.maxPowersPerPlayer === count ? 'is-active' : ''}`}
+                  onClick={() => onChangeMaxPowers(count)}
                 >
-                  <BossAvatar bossId={pid} size={34} mood={picked ? 'cheating' : 'neutral'} rounded={7} />
-                  <div className="pvp-pick-meta">
-                    <span className="pvp-pick-name">{def.name[lang]}</span>
-                    <span className="pvp-pick-desc">{def.shortDesc[lang]}</span>
-                  </div>
-                  <div className="pvp-pick-end">
-                    <span className="pvp-pick-uses" dir="ltr">
-                      ×{def.maxUses}
-                    </span>
-                    {picked && (
-                      <span className="pvp-pick-check" aria-hidden="true">
-                        <Check size={12} />
-                      </span>
-                    )}
-                  </div>
+                  {count}
                 </button>
-              );
-            })}
+              ))}
+            </div>
           </div>
-        </div>
+
+          <div className="panel-section">
+            <div className="section-label inline-between">
+              <span>
+                {lobby.maxPowersPerPlayer === 1
+                  ? t('pickYourSinglePower', lang)
+                  : t('pickYourPowers', lang)}
+              </span>
+              <div className="power-picker-actions">
+                {lobby.maxPowersPerPlayer === PVP_POWER_ORDER.length &&
+                  myPowers.length < lobby.maxPowersPerPlayer && (
+                    <button
+                      type="button"
+                      className="select-all-mini-btn"
+                      onClick={onSelectAllPowers}
+                    >
+                      {t('selectAllPowers', lang)}
+                    </button>
+                  )}
+                <span className="power-count-pill" dir="ltr">
+                  {myPowers.length} / {lobby.maxPowersPerPlayer}
+                </span>
+              </div>
+            </div>
+            <div className="pvp-power-picker-grid">
+              {PVP_POWER_ORDER.map((pid) => {
+                const def = PVP_POWERS[pid];
+                const picked = myPowers.includes(pid);
+                const limitReached =
+                  lobby.maxPowersPerPlayer > 1 &&
+                  !picked &&
+                  myPowers.length >= lobby.maxPowersPerPlayer;
+                return (
+                  <button
+                    key={pid}
+                    type="button"
+                    disabled={limitReached}
+                    className={`pvp-pick-card ${picked ? 'is-picked' : ''}`}
+                    style={{ '--power-accent': def.accentColor } as React.CSSProperties}
+                    onClick={() => onTogglePower(pid)}
+                    title={def.shortDesc[lang]}
+                  >
+                    <PowerAvatar powerId={pid} size={34} mood={picked ? 'cheating' : 'neutral'} rounded={7} />
+                    <div className="pvp-pick-meta">
+                      <span className="pvp-pick-name">{def.name[lang]}</span>
+                      <span className="pvp-pick-desc">{def.shortDesc[lang]}</span>
+                    </div>
+                    <div className="pvp-pick-end">
+                      <span className="pvp-pick-uses" dir="ltr">
+                        ×{def.maxUses}
+                      </span>
+                      {picked && (
+                        <span className="pvp-pick-check" aria-hidden="true">
+                          <Check size={12} />
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
       )}
 
       {/* Ready / Launch Actions */}

@@ -8,7 +8,7 @@ import type {
 } from '../types/game';
 import { PVP_POWERS } from '../data/pvpPowers';
 import { t } from '../data/i18n';
-import { BossAvatar } from './BossAvatar';
+import { PowerAvatar } from './PowerAvatar';
 import { ChessPieceSvg } from './ChessPieceSvg';
 
 interface Props {
@@ -54,14 +54,25 @@ export const PvpPowerBar: React.FC<Props> = ({
         targeting.step === 'pick_source'
           ? t('targetWaterStep1', lang)
           : t('targetWaterStep2', lang);
+    } else if (targeting.powerId === 'lightning') {
+      stepPrompt =
+        targeting.step === 'pick_source'
+          ? t('targetLightningStep1', lang)
+          : t('targetLightningStep2', lang);
+    } else if (targeting.powerId === 'shield') {
+      stepPrompt = t('targetShieldStep', lang);
     } else if (targeting.powerId === 'volcano') {
       stepPrompt = `${t('targetVolcanoStep', lang)} (${targeting.selectedSquares.length}/${targeting.maxSquares})`;
     } else if (targeting.powerId === 'shadow') {
       stepPrompt = `${t('targetShadowStep', lang)} (${targeting.selectedSquares.length}/${targeting.maxSquares})`;
+    } else if (targeting.powerId === 'trap') {
+      stepPrompt = `${t('targetTrapStep', lang)} (${targeting.selectedSquares.length}/${targeting.maxSquares})`;
     }
 
     const canConfirmEarly =
-      (targeting.powerId === 'volcano' || targeting.powerId === 'shadow') &&
+      (targeting.powerId === 'volcano' ||
+        targeting.powerId === 'shadow' ||
+        targeting.powerId === 'trap') &&
       targeting.selectedSquares.length > 0;
 
     return (
@@ -113,12 +124,19 @@ export const PvpPowerBar: React.FC<Props> = ({
     );
   }
 
+  const dockGridClass =
+    myPowers.length === 1
+      ? 'is-single'
+      : myPowers.length === 2 || myPowers.length === 4
+      ? 'cols-2'
+      : 'cols-3';
+
   return (
     <div className="pvp-power-dock">
       <div className="pvp-dock-head">
         <span className="pvp-dock-title">
           <Sparkles size={13} color="#f5c443" />
-          {t('yourPowersDock', lang)}
+          {myPowers.length === 1 ? t('yourSinglePowerDock', lang) : t('yourPowersDock', lang)}
         </span>
         <span className="pvp-dock-hint">
           {!isMyTurn
@@ -129,7 +147,7 @@ export const PvpPowerBar: React.FC<Props> = ({
         </span>
       </div>
 
-      <div className={`pvp-dock-buttons ${myPowers.length === 1 ? 'is-single' : ''}`}>
+      <div className={`pvp-dock-buttons ${dockGridClass}`}>
         {myPowers.map((pid) => {
           const def = PVP_POWERS[pid];
           const left = charges[pid] ?? 0;
@@ -150,8 +168,8 @@ export const PvpPowerBar: React.FC<Props> = ({
               onClick={() => onStartPower(pid)}
               title={def.shortDesc[lang]}
             >
-              <BossAvatar
-                bossId={pid}
+              <PowerAvatar
+                powerId={pid}
                 size={isSingle ? 38 : 30}
                 mood={disabled ? 'neutral' : 'cheating'}
                 rounded={7}

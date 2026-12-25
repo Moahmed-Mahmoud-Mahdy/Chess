@@ -14,7 +14,7 @@ export type BoardThemeId = 'classic' | 'walnut' | 'slate' | 'tournament';
 
 export type ActiveNavTab = 'bosses' | 'online' | 'local2p' | 'compendium';
 
-export type PvpPowerId = BossId;
+export type PvpPowerId = BossId | 'lightning' | 'shield' | 'trap';
 
 export type OnlineRulesMode = 'classic' | 'powers';
 
@@ -104,6 +104,17 @@ export interface PhantomClone {
   shimmerOpacity: number; // subtle visual cue on lower difficulties
 }
 
+export interface ShieldedPiece {
+  square: Square;
+  turnsLeft: number; // decrements after opponent completes their move
+  ownerColor: Color;
+}
+
+export interface HiddenTrap {
+  square: Square;
+  ownerColor: Color; // invisible to opponent; triggers when opponent lands on this square
+}
+
 export interface ActiveCheatEffects {
   // Desert
   sandstormUntil: number | null; // timestamp ms
@@ -117,6 +128,10 @@ export interface ActiveCheatEffects {
   lavaTiles: LavaTile[];
   // Shadow
   phantomClones: PhantomClone[];
+  // Shield (PvP Aegis Shield)
+  shieldedPieces: ShieldedPiece[];
+  // Trap (PvP Hidden Stasis Trap)
+  hiddenTraps: HiddenTrap[];
   // Time
   doubleTurnPending: boolean;
   // Transient visual burst FX
@@ -134,9 +149,14 @@ export interface ActiveCheatEffects {
       | 'shadow_mirage'
       | 'shadow_swap'
       | 'illusion_poof'
-      | 'shield_block';
+      | 'shield_block'
+      | 'lightning_swap'
+      | 'aegis_shield'
+      | 'trap_plant'
+      | 'trap_trigger';
     squares: Square[];
     timestamp: number;
+    ownerColor?: Color;
   };
 }
 

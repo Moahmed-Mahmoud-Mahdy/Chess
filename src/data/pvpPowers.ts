@@ -18,6 +18,9 @@ export const PVP_POWER_ORDER: PvpPowerId[] = [
   'volcano',
   'desert',
   'time',
+  'lightning',
+  'shield',
+  'trap',
 ];
 
 export const PVP_POWERS: Record<PvpPowerId, PvpPowerDefinition> = {
@@ -116,6 +119,54 @@ export const PVP_POWERS: Record<PvpPowerId, PvpPowerDefinition> = {
     accentColor: '#d9a441',
     accentSoft: 'rgba(217, 164, 65, 0.18)',
     needsTargeting: false,
+  },
+  lightning: {
+    id: 'lightning',
+    name: { ar: 'تبديل البرق', en: 'Lightning Swap' },
+    shortDesc: {
+      ar: 'تختار قطعتين من قطعك (غير الملك) وتبدّل أماكنهم فوراً بلمح البرق لمفاجأة خصمك!',
+      en: 'Pick 2 of your own non-king pieces and swap their squares in a flash!',
+    },
+    targetingHint: {
+      ar: 'اختر قطعتين من قطعك لتبديل أماكنهما بالبرق',
+      en: 'Click 2 of your own pieces to swap positions',
+    },
+    maxUses: 2,
+    accentColor: '#ffd43b',
+    accentSoft: 'rgba(255, 212, 59, 0.18)',
+    needsTargeting: true,
+  },
+  shield: {
+    id: 'shield',
+    name: { ar: 'درع الحصن', en: 'Aegis Shield' },
+    shortDesc: {
+      ar: 'تحمي قطعة من قطعك (غير الملك) بدرع طاقة يمنع خصمك ياكلها في دوره الجاي!',
+      en: 'Wrap 1 of your own non-king pieces in a capture-proof shield for the rival’s next turn!',
+    },
+    targetingHint: {
+      ar: 'اختر قطعة من قطعك لحمايتها بدرع الحصن',
+      en: 'Click one of your pieces to shield from capture',
+    },
+    maxUses: 2,
+    accentColor: '#2dd4bf',
+    accentSoft: 'rgba(45, 212, 191, 0.18)',
+    needsTargeting: true,
+  },
+  trap: {
+    id: 'trap',
+    name: { ar: 'الفخ الخفي', en: 'Hidden Trap' },
+    shortDesc: {
+      ar: 'تزرع فخين مخفيين على مربعات تختارها — لو خصمك وقف عليهم يتجمّد دورين وتسرق 8 ثواني!',
+      en: 'Plant 2 secret traps on empty squares — if rival steps on one, they freeze 2 turns & lose 8s!',
+    },
+    targetingHint: {
+      ar: 'اختر مربعين فارغين لزرع فخين مخفيين لا يراهما خصمك',
+      en: 'Click 2 empty squares to plant secret stasis traps',
+    },
+    maxUses: 2,
+    accentColor: '#f43f5e',
+    accentSoft: 'rgba(244, 63, 94, 0.18)',
+    needsTargeting: true,
   },
 };
 

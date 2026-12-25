@@ -90,16 +90,105 @@ export function getValidSlideSources(chess: Chess, opponentColor: Color): Square
 }
 
 /**
- * Valid empty squares for Molten Wall (Lava) or Plant Mirage decoys.
+ * Valid own non-King pieces that can be swapped with `sourceSquare` via Lightning Swap.
+ * Prevents pawns landing on rank 1/8 and ensures resulting board position is chess-legal.
+ */
+export function getValidSwapPartners(
+  chess: Chess,
+  ownerColor: Color,
+  sourceSquare: Square,
+): Square[] {
+  const srcPiece = chess.get(sourceSquare);
+  if (!srcPiece || srcPiece.color !== ownerColor || srcPiece.type === 'k') return [];
+
+  const { r: sr, c: sc } = squareToCoords(sourceSquare);
+  const partners: Square[] = [];
+  const board = chess.board();
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = board[r][c];
+      if (!cell || cell.square === sourceSquare) continue;
+      if (cell.color !== ownerColor || cell.type === 'k') continue;
+      // Pawns cannot end up on rank 1 (r === 7) or rank 8 (r === 0)
+      if (srcPiece.type === 'p' && (r === 0 || r === 7)) continue;
+      if (cell.type === 'p' && (sr === 0 || sr === 7)) continue;
+
+      const candidateFen = buildSafeMutatedFen(chess, (grid) => {
+        const tmp = grid[sr][sc];
+        grid[sr][sc] = grid[r][c];
+        grid[r][c] = tmp;
+      });
+      if (candidateFen) {
+        partners.push(cell.square);
+      }
+    }
+  }
+  return partners;
+}
+
+/**
+ * Valid own non-King pieces that have at least 1 legal Lightning Swap partner.
+ */
+export function getValidSwapSources(chess: Chess, ownerColor: Color): Square[] {
+  const sources: Square[] = [];
+  const board = chess.board();
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = board[r][c];
+      if (cell && cell.color === ownerColor && cell.type !== 'k') {
+        if (getValidSwapPartners(chess, ownerColor, cell.square).length > 0) {
+          sources.push(cell.square);
+        }
+      }
+    }
+  }
+  return sources;
+}
+
+/**
+ * Valid own non-King pieces that can receive Aegis Shield (not already shielded).
+ */
+export function getValidShieldTargets(
+  chess: Chess,
+  ownerColor: Color,
+  effects: ActiveCheatEffects,
+): Square[] {
+  const alreadyShielded = new Set(
+    effects.shieldedPieces
+      .filter((s) => s.ownerColor === ownerColor && s.turnsLeft > 0)
+      .map((s) => s.square),
+  );
+  const targets: Square[] = [];
+  const board = chess.board();
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = board[r][c];
+      if (cell && cell.color === ownerColor && cell.type !== 'k' && !alreadyShielded.has(cell.square)) {
+        targets.push(cell.square);
+      }
+    }
+  }
+  return targets;
+}
+
+/**
+ * Valid empty squares for Molten Wall (Lava), Plant Mirage decoys, or Hidden Traps.
  */
 export function getValidEmptyTargetSquares(
   chess: Chess,
   effects: ActiveCheatEffects,
   now: number,
   alreadySelected: Square[],
+  trapOwner?: Color,
 ): Square[] {
   const lavaSet = new Set(effects.lavaTiles.filter((l) => l.expiresAt > now).map((l) => l.square));
   const cloneSet = new Set(effects.phantomClones.map((c) => c.square));
+  const ownTrapSet = new Set(
+    trapOwner
+      ? effects.hiddenTraps.filter((tr) => tr.ownerColor === trapOwner).map((tr) => tr.square)
+      : [],
+  );
   const pickedSet = new Set(alreadySelected);
   const res: Square[] = [];
   const board = chess.board();
@@ -108,7 +197,7 @@ export function getValidEmptyTargetSquares(
     for (let c = 0; c < 8; c++) {
       if (board[r][c]) continue;
       const sq = coordsToSquare(r, c);
-      if (!lavaSet.has(sq) && !cloneSet.has(sq) && !pickedSet.has(sq)) {
+      if (!lavaSet.has(sq) && !cloneSet.has(sq) && !ownTrapSet.has(sq) && !pickedSet.has(sq)) {
         res.push(sq);
       }
     }
@@ -144,7 +233,7 @@ export function isSquareHiddenBySandstormForViewer(
 }
 
 /**
- * Symmetric legal move filtering for Online PvP (respects Freeze & Lava targeting either color!).
+ * Symmetric legal move filtering for Online PvP (respects Freeze, Lava & Aegis Shield!).
  */
 export function getPvpFilteredLegalMoves(
   chess: Chess,
@@ -167,11 +256,17 @@ export function getPvpFilteredLegalMoves(
       .filter((l) => l.expiresAt > now && (l.blockedColor ?? 'w') === turn)
       .map((l) => l.square),
   );
+  const enemyShieldSet = new Set(
+    effects.shieldedPieces
+      .filter((s) => s.ownerColor !== turn && s.turnsLeft > 0)
+      .map((s) => s.square),
+  );
 
   const blockedByFreeze = Boolean(forSquare && frozenSet.has(forSquare));
   const filtered = allMoves.filter((m) => {
     if (frozenSet.has(m.from)) return false;
     if (activeLavaSet.has(m.to)) return false;
+    if (enemyShieldSet.has(m.to)) return false;
     return true;
   });
 
@@ -219,6 +314,8 @@ export function executePvpPower(params: {
     frozenPieces: [...prevEffects.frozenPieces],
     lavaTiles: [...prevEffects.lavaTiles],
     phantomClones: [...prevEffects.phantomClones],
+    shieldedPieces: [...prevEffects.shieldedPieces],
+    hiddenTraps: [...prevEffects.hiddenTraps],
   };
 
   // 1. WATER: Tidal Slide (pushes chosen opponent piece to chosen nearby empty square!)
@@ -379,7 +476,118 @@ export function executePvpPower(params: {
     };
   }
 
-  // 6. TIME: Temporal Rewind + 15s clock steal
+  // 6. LIGHTNING: Lightning Swap (swap 2 of caster's own non-king pieces!)
+  if (powerId === 'lightning' && sourceSquare && targetSquares[0]) {
+    const destSq = targetSquares[0];
+    const p1 = chess.get(sourceSquare);
+    const p2 = chess.get(destSq);
+    if (p1 && p2 && p1.color === caster && p2.color === caster && p1.type !== 'k' && p2.type !== 'k') {
+      const { r: r1, c: c1 } = squareToCoords(sourceSquare);
+      const { r: r2, c: c2 } = squareToCoords(destSq);
+      const mutatedFen = buildSafeMutatedFen(chess, (grid) => {
+        const tmp = grid[r1][c1];
+        grid[r1][c1] = grid[r2][c2];
+        grid[r2][c2] = tmp;
+      });
+      if (mutatedFen) {
+        // Carry frozen/shielded badges along with swapped pieces
+        nextEffects.frozenPieces = nextEffects.frozenPieces.map((fp) =>
+          fp.square === sourceSquare
+            ? { ...fp, square: destSq }
+            : fp.square === destSq
+            ? { ...fp, square: sourceSquare }
+            : fp,
+        );
+        nextEffects.shieldedPieces = nextEffects.shieldedPieces.map((sp) =>
+          sp.square === sourceSquare
+            ? { ...sp, square: destSq }
+            : sp.square === destSq
+            ? { ...sp, square: sourceSquare }
+            : sp,
+        );
+        nextEffects.lastBurst = {
+          id: now,
+          kind: 'lightning_swap',
+          squares: [sourceSquare, destSq],
+          timestamp: now,
+        };
+        return {
+          newFen: mutatedFen,
+          effects: nextEffects,
+          animatedSlide: {
+            id: now,
+            from: sourceSquare,
+            to: destSq,
+            color: p1.color,
+            piece: p1.type,
+            castleRook: { from: destSq, to: sourceSquare },
+            skipSlide: false,
+          },
+          logText: {
+            ar: `⚡ ${casterLabel.ar} بدّل بالبرق بين ${PIECE_NAMES[p1.type].ar} (${sourceSquare}) و ${PIECE_NAMES[p2.type].ar} (${destSq})!`,
+            en: `⚡ ${casterLabel.en} lightning-swapped ${PIECE_NAMES[p1.type].en} (${sourceSquare}) with ${PIECE_NAMES[p2.type].en} (${destSq})!`,
+          },
+        };
+      }
+    }
+    return {
+      effects: nextEffects,
+      logText: { ar: '⚡ تعذّر تبديل القطعتين!', en: '⚡ Could not swap those pieces!' },
+    };
+  }
+
+  // 7. SHIELD: Aegis Shield (grants capture immunity to 1 own non-king piece for opponent's next turn)
+  if (powerId === 'shield' && targetSquares[0]) {
+    const sq = targetSquares[0];
+    const targetPiece = chess.get(sq);
+    if (targetPiece && targetPiece.color === caster && targetPiece.type !== 'k') {
+      nextEffects.shieldedPieces = nextEffects.shieldedPieces.filter((s) => s.square !== sq);
+      nextEffects.shieldedPieces.push({ square: sq, turnsLeft: 1, ownerColor: caster });
+      nextEffects.lastBurst = {
+        id: now,
+        kind: 'aegis_shield',
+        squares: [sq],
+        timestamp: now,
+      };
+      return {
+        effects: nextEffects,
+        logText: {
+          ar: `🛡️ ${casterLabel.ar} حصّن ${PIECE_NAMES[targetPiece.type].ar} على ${sq} بدرع الحصن ضد الأكل!`,
+          en: `🛡️ ${casterLabel.en} shielded ${PIECE_NAMES[targetPiece.type].en} on ${sq} against capture!`,
+        },
+      };
+    }
+  }
+
+  // 8. TRAP: Hidden Stasis Traps (2 invisible traps on empty squares — freeze 2 turns & steal 8s on trigger!)
+  if (powerId === 'trap' && targetSquares.length > 0) {
+    const planted: Square[] = [];
+    for (const sq of targetSquares.slice(0, 2)) {
+      if (!chess.get(sq)) {
+        nextEffects.hiddenTraps = nextEffects.hiddenTraps.filter(
+          (tr) => !(tr.square === sq && tr.ownerColor === caster),
+        );
+        nextEffects.hiddenTraps.push({ square: sq, ownerColor: caster });
+        planted.push(sq);
+      }
+    }
+    nextEffects.lastBurst = {
+      id: now,
+      kind: 'trap_plant',
+      squares: planted,
+      timestamp: now,
+      ownerColor: caster,
+    };
+    return {
+      effects: nextEffects,
+      logText: {
+        ar: `🎯 ${casterLabel.ar} زرع ${planted.length} فخ مخفي على الرقعة — احذر أين تتحرك!`,
+        en: `🎯 ${casterLabel.en} planted ${planted.length} hidden stasis traps — watch your step!`,
+      },
+    };
+  }
+
+  // 9. TIME: Temporal Rewind + 15s clock steal
   nextEffects.lastBurst = {
     id: now,
     kind: 'time_rewind',

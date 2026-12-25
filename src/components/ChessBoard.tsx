@@ -153,6 +153,23 @@ export const ChessBoard: React.FC<Props> = ({
     return m;
   }, [effects.phantomClones]);
 
+  const shieldedMap = useMemo(() => {
+    const m = new Map<Square, Color>();
+    for (const s of effects.shieldedPieces ?? []) {
+      if (s.turnsLeft > 0) m.set(s.square, s.ownerColor);
+    }
+    return m;
+  }, [effects.shieldedPieces]);
+
+  // Hidden traps are strictly visible ONLY to the player who planted them!
+  const ownTrapSet = useMemo(() => {
+    const s = new Set<Square>();
+    for (const tr of effects.hiddenTraps ?? []) {
+      if (tr.ownerColor === viewerColor) s.add(tr.square);
+    }
+    return s;
+  }, [effects.hiddenTraps, viewerColor]);
+
   const telegraphSet = useMemo(
     () => new Set<Square>(telegraph?.targetSquares ?? []),
     [telegraph],
@@ -299,10 +316,15 @@ export const ChessBoard: React.FC<Props> = ({
 
             const isCheckedKing = checkedKingSquare === sq;
             const frozenTurns = frozenMap.get(sq);
+            const shieldOwner = shieldedMap.get(sq);
+            const hasOwnTrap = ownTrapSet.has(sq);
             const lavaInfo = lavaMap.get(sq);
             const isTelegraphed = telegraphSet.has(sq);
             const isDanger = telegraph?.dangerSquare === sq;
-            const isBurst = burstSquareSet.has(sq);
+            const hideSecretTrapPlantBurst =
+              effects.lastBurst?.kind === 'trap_plant' &&
+              effects.lastBurst.ownerColor !== viewerColor;
+            const isBurst = burstSquareSet.has(sq) && !hideSecretTrapPlantBurst;
             const isDraggingFrom = dragState?.from === sq && dragState.moved;
             const isValidPowerTarget = isPowerTargeting && powerTargetSet.has(sq);
             const powerPickIdx = powerSelectedIndexMap.get(sq);
@@ -459,10 +481,24 @@ export const ChessBoard: React.FC<Props> = ({
                   </div>
                 )}
 
+                {/* Own Hidden Stasis Trap Marker (invisible to opponent!) */}
+                {hasOwnTrap && (
+                  <div className="sq-own-trap-marker">
+                    <span className="own-trap-icon">🎯</span>
+                  </div>
+                )}
+
                 {/* Deep Freeze Ice Crystal Overlay */}
                 {frozenTurns !== undefined && (
                   <div className="sq-frozen-overlay">
                     <span className="frozen-badge">❄️ {frozenTurns}</span>
+                  </div>
+                )}
+
+                {/* Aegis Shield Energy Barrier Overlay (capture-proof for 1 opponent turn) */}
+                {shieldOwner !== undefined && (
+                  <div className="sq-shielded-overlay">
+                    <span className="shielded-badge">🛡️</span>
                   </div>
                 )}
 

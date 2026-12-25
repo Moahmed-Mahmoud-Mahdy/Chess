@@ -2944,6 +2944,63 @@ button {
   justify-content: space-between;
 }
 
+.power-count-selector {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.count-pill-btn {
+  padding: 6px 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-deep);
+  border: 1.5px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  transition: all 0.13s ease;
+}
+
+.count-pill-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: #fff;
+}
+
+.count-pill-btn.is-active {
+  background: rgba(129, 182, 76, 0.2);
+  border-color: var(--cta-green);
+  color: #d6f5b0;
+  box-shadow: 0 0 10px rgba(129, 182, 76, 0.22);
+}
+
+.count-pill-btn:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.power-picker-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.select-all-mini-btn {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(129, 182, 76, 0.18);
+  border: 1px solid rgba(129, 182, 76, 0.45);
+  color: #c5ee9a;
+  transition: background 0.12s ease;
+}
+
+.select-all-mini-btn:hover {
+  background: rgba(129, 182, 76, 0.32);
+}
+
 .power-count-pill {
   font-family: 'IBM Plex Mono', monospace;
   font-size: 11px;
@@ -3094,6 +3151,14 @@ button {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
+}
+
+.pvp-dock-buttons.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pvp-dock-buttons.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .pvp-dock-buttons.is-single {
@@ -3342,6 +3407,72 @@ button {
 
 .sq-burst-water_slide {
   background: radial-gradient(circle, #b5fbff 0%, #2ea8c9 55%, transparent 82%);
+}
+
+.sq-burst-lightning_swap {
+  background: radial-gradient(circle, #fff9db 0%, #ffd43b 42%, #38bdf8 68%, transparent 86%);
+}
+
+.sq-burst-aegis_shield {
+  background: radial-gradient(circle, #ccfbf1 0%, #2dd4bf 52%, transparent 82%);
+}
+
+.sq-burst-trap_plant {
+  background: radial-gradient(circle, #fecdd3 0%, #f43f5e 45%, transparent 78%);
+}
+
+.sq-burst-trap_trigger {
+  background: radial-gradient(circle, #fff1f2 0%, #fb7185 38%, #be123c 66%, transparent 88%);
+}
+
+/* Aegis Shield Protective Dome on Board */
+.sq-shielded-overlay {
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.18) 35%, rgba(45, 212, 191, 0.42) 100%);
+  border: 2.5px solid rgba(153, 246, 228, 0.92);
+  box-shadow: inset 0 0 12px rgba(204, 251, 241, 0.55), 0 0 12px rgba(45, 212, 191, 0.55);
+  z-index: 12;
+  pointer-events: none;
+  animation: shieldAuraPulse 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes shieldAuraPulse {
+  from { box-shadow: inset 0 0 10px rgba(204, 251, 241, 0.4), 0 0 8px rgba(45, 212, 191, 0.45); }
+  to { box-shadow: inset 0 0 16px rgba(204, 251, 241, 0.72), 0 0 16px rgba(45, 212, 191, 0.75); }
+}
+
+.shielded-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  font-size: 11px;
+  line-height: 1;
+  background: rgba(8, 38, 36, 0.92);
+  border: 1.5px solid #5eead4;
+  border-radius: 999px;
+  padding: 2px;
+}
+
+/* Own Hidden Trap Stealth Marker (only visible to owner!) */
+.sq-own-trap-marker {
+  position: absolute;
+  inset: 5px;
+  border-radius: 8px;
+  border: 2px dashed rgba(244, 63, 94, 0.72);
+  background: rgba(244, 63, 94, 0.14);
+  z-index: 4;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.own-trap-icon {
+  font-size: 14px;
+  opacity: 0.85;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65));
 }
 
 .sq-lava-tile.is-friendly-lava {
