@@ -220,6 +220,18 @@ export const UI_TEXT = {
   homePowersSub: { ar: 'قبل كل جيم أونلاين حدّدوا عدد القدرات (من 1 لـ 9)، وأثناء دورك اختار القطعة أو المربع بإيدك على الرقعة.', en: 'Choose 1 to 9 powers before the match, then aim directly onto pieces or squares during your turn.' },
   homePowersCta: { ar: 'جرّب القدرات مع صاحبك أونلاين', en: 'Launch Online Powers Room' },
   homeFooterNote: { ar: 'اختار لون الرقعة المفضّل ليك وابدأ أول جيم:', en: 'Pick your board theme and jump straight in:' },
+
+  // Mobile PWA Install & Offline
+  pwaInstallTitle: { ar: 'ثبّت BossChess على تليفونك', en: 'Install BossChess App' },
+  pwaInstallSub: { ar: 'افتحه بضغطة زي التطبيقات والعب ضد الزعماء أوفلاين!', en: 'Launch fullscreen like a native app & play Bosses offline!' },
+  pwaInstallSubIos: { ar: 'أضفه للشاشة الرئيسية للعب بملء الشاشة بدون نت!', en: 'Add to Home Screen for fullscreen offline play!' },
+  pwaInstallBtn: { ar: 'تثبيت', en: 'Install' },
+  pwaInstallShort: { ar: 'تثبيت التطبيق', en: 'Install App' },
+  pwaIosGuideTitle: { ar: 'تثبيت BossChess على الآيفون', en: 'Install BossChess on iPhone' },
+  pwaIosStep1: { ar: 'اضغط على زر المشاركة (Share) أسفل متصفح Safari', en: 'Tap the Share button at the bottom of Safari' },
+  pwaIosStep2: { ar: 'اختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen)', en: 'Choose "Add to Home Screen" and tap Add' },
+  pwaIosGotIt: { ar: 'فهمت', en: 'Got it' },
+  pwaOfflineNote: { ar: 'وضع أوفلاين — الزعماء واللعب المحلي شغالين بدون إنترنت!', en: 'Offline mode — Bosses & Local 2P work without internet!' },
 } as const;
 
 export function t(key: keyof typeof UI_TEXT, lang: Language): string {

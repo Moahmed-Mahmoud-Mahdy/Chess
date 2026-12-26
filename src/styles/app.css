@@ -36,6 +36,8 @@ body,
 html,
 body {
   overflow-x: clip;
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html[dir='rtl'] {
@@ -5791,5 +5793,256 @@ button {
 
   .app-shell.is-mobile-live .board-column {
     gap: 4px;
+  }
+}
+
+/* ==================== NATIVE MOBILE PWA INSTALL, OFFLINE & STANDALONE POLISH ==================== */
+.chess-board-shell,
+.chess-square,
+.piece-wrap {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.rail-install-btn {
+  color: #bce492 !important;
+  border: 1px solid rgba(129, 182, 76, 0.36);
+  background: rgba(129, 182, 76, 0.12);
+}
+
+.rail-install-btn:hover {
+  background: rgba(129, 182, 76, 0.22);
+  color: #fff !important;
+}
+
+.home-install-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: rgba(129, 182, 76, 0.16);
+  border: 1px solid rgba(129, 182, 76, 0.5);
+  color: #d0f2ab;
+  font-size: 12.5px;
+  font-weight: 700;
+  transition: background 0.14s ease, transform 0.12s ease;
+}
+
+.home-install-pill:hover {
+  background: rgba(129, 182, 76, 0.28);
+  color: #fff;
+}
+
+.pwa-offline-pill {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 82;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(34, 29, 23, 0.96);
+  border: 1px solid rgba(226, 168, 75, 0.55);
+  color: #f7d996;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  max-width: calc(100vw - 24px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pwa-install-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 64;
+  width: min(440px, calc(100vw - 20px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(31, 29, 26, 0.98);
+  border: 1px solid rgba(129, 182, 76, 0.48);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  animation: pwaSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes pwaSlideIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.pwa-install-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+.pwa-install-icon img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pwa-install-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pwa-install-copy strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.3;
+}
+
+.pwa-install-copy span {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.pwa-install-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, var(--cta-green-hover) 0%, var(--cta-green) 100%);
+  box-shadow: 0 3px 0 var(--cta-green-edge);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.pwa-install-cta:active {
+  transform: translateY(1px);
+}
+
+.pwa-install-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pwa-install-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.pwa-ios-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(10, 9, 8, 0.72);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+}
+
+.pwa-ios-sheet {
+  width: min(420px, 100%);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  padding: 16px;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.58);
+}
+
+.pwa-ios-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pwa-ios-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.pwa-ios-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pwa-ios-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-subtle);
+  font-size: 13px;
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+
+.pwa-step-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(129, 182, 76, 0.2);
+  color: #bce492;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Lift install banner cleanly above the fixed 4-tab mobile bottom nav when inside app tabs */
+@media (max-width: 768px) {
+  .app-shell:not(.is-home-page) .pwa-install-banner {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Safe-area notch padding when launched as an installed standalone phone app */
+@media (display-mode: standalone) {
+  .left-rail,
+  .home-header {
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
   }
 }

@@ -5,6 +5,7 @@ import {
   ArrowUpDown,
   Clock,
   Crown,
+  Download,
   Flag,
   Globe,
   ListOrdered,
@@ -94,6 +95,8 @@ import { Local2PPanel } from './components/Local2PPanel';
 import { CompendiumView } from './components/CompendiumView';
 import { GameOverModal } from './components/GameOverModal';
 import { HomeLandingPage } from './components/HomeLandingPage';
+import { PwaInstallBanner } from './components/PwaInstallBanner';
+import { usePwaInstall } from './hooks/usePwaInstall';
 
 interface RewindSnapshot {
   fen: string;
@@ -104,6 +107,17 @@ interface RewindSnapshot {
 
 export function App() {
   const initialPrefs = useMemo(() => loadPrefs(), []);
+  const pwa = usePwaInstall();
+
+  // Read optional PWA home-screen shortcut (?tab=bosses or ?tab=online)
+  const initialShortcutTab = useMemo((): ActiveNavTab => {
+    if (typeof window === 'undefined') return 'home';
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    if (tab === 'bosses' || tab === 'online' || tab === 'local2p' || tab === 'compendium') {
+      return tab;
+    }
+    return 'home';
+  }, []);
 
   // User preferences
   const [lang, setLang] = useState<Language>(initialPrefs.lang);
@@ -111,10 +125,16 @@ export function App() {
   const [boardThemeId, setBoardThemeId] = useState<BoardThemeId>(initialPrefs.boardTheme);
   const [progress, setProgress] = useState<ProgressMap>(() => loadProgress());
 
-  // Navigation & Setup State (starts on the Landing Home Page!)
-  const [activeNav, setActiveNav] = useState<ActiveNavTab>('home');
+  // Navigation & Setup State (starts on the Landing Home Page unless opened via PWA shortcut!)
+  const [activeNav, setActiveNav] = useState<ActiveNavTab>(initialShortcutTab);
   const [matchLive, setMatchLive] = useState<boolean>(false);
-  const [mode, setMode] = useState<GameMode>('boss');
+  const [mode, setMode] = useState<GameMode>(
+    initialShortcutTab === 'online'
+      ? 'online'
+      : initialShortcutTab === 'local2p'
+      ? 'local2p'
+      : 'boss',
+  );
   const [bossId, setBossId] = useState<BossId>('desert');
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
   const [shieldMode, setShieldMode] = useState<ShieldMode>('shield');
@@ -3018,6 +3038,8 @@ export function App() {
           boardTheme={boardTheme}
           boardThemeId={boardThemeId}
           progress={progress}
+          canInstallPwa={pwa.canPromptInstall}
+          onInstallPwa={pwa.triggerInstall}
           onToggleLang={() => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'))}
           onToggleSound={() => setSoundEnabled((prev) => !prev)}
           onSelectBoardTheme={setBoardThemeId}
@@ -3155,6 +3177,19 @@ export function App() {
                 }}
               >
                 <Maximize2 size={15} />
+              </button>
+            )}
+
+            {/* One-tap Install PWA button when browser supports install */}
+            {pwa.canPromptInstall && (
+              <button
+                type="button"
+                className="rail-util-btn rail-install-btn"
+                title={t('pwaInstallShort', lang)}
+                onClick={pwa.triggerInstall}
+              >
+                <Download size={16} />
+                <span className="util-label">{t('pwaInstallShort', lang)}</span>
               </button>
             )}
 
@@ -4222,6 +4257,18 @@ export function App() {
       )}
         </>
       )}
+
+      {/* Mobile PWA Install Banner, iOS Add-to-Home-Screen Guide & Offline Pill */}
+      <PwaInstallBanner
+        lang={lang}
+        showBanner={pwa.showFloatingBanner && !matchLive && !boardOnly}
+        isIosSafari={pwa.isIosSafari}
+        isOnline={pwa.isOnline}
+        iosGuideOpen={pwa.iosGuideOpen}
+        onInstall={pwa.triggerInstall}
+        onDismissBanner={pwa.dismissBanner}
+        onCloseIosGuide={() => pwa.setIosGuideOpen(false)}
+      />
     </div>
   );
 }

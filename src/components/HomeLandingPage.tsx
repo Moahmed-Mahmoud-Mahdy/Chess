@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Crown,
+  Download,
   Globe,
   Shield,
   Sparkles,
@@ -36,6 +37,8 @@ interface Props {
   boardTheme: BoardTheme;
   boardThemeId: BoardThemeId;
   progress: ProgressMap;
+  canInstallPwa?: boolean;
+  onInstallPwa?: () => void;
   onToggleLang: () => void;
   onToggleSound: () => void;
   onSelectBoardTheme: (id: BoardThemeId) => void;
@@ -75,6 +78,8 @@ export const HomeLandingPage: React.FC<Props> = ({
   boardTheme,
   boardThemeId,
   progress,
+  canInstallPwa,
+  onInstallPwa,
   onToggleLang,
   onToggleSound,
   onSelectBoardTheme,
@@ -139,6 +144,17 @@ export const HomeLandingPage: React.FC<Props> = ({
           </nav>
 
           <div className="home-header-actions">
+            {canInstallPwa && onInstallPwa && (
+              <button
+                type="button"
+                className="home-install-pill"
+                onClick={onInstallPwa}
+                title={t('pwaInstallShort', lang)}
+              >
+                <Download size={15} />
+                <span>{t('pwaInstallBtn', lang)}</span>
+              </button>
+            )}
             <button
               type="button"
               className="home-icon-util"
