@@ -5,19 +5,24 @@ import {
   ArrowUpDown,
   Clock,
   Crown,
+  Flag,
   Globe,
+  ListOrdered,
   Maximize2,
   Minimize2,
   Palette,
   RotateCcw,
   Shield,
+  SlidersHorizontal,
   Sparkles,
   Swords,
   Trophy,
+  Undo2,
   Users,
   Volume2,
   VolumeX,
   Wifi,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -81,6 +86,7 @@ import { ActiveMatchPanel } from './components/ActiveMatchPanel';
 import { Local2PPanel } from './components/Local2PPanel';
 import { CompendiumView } from './components/CompendiumView';
 import { GameOverModal } from './components/GameOverModal';
+import { HomeLandingPage } from './components/HomeLandingPage';
 
 interface RewindSnapshot {
   fen: string;
@@ -97,8 +103,8 @@ export function App() {
   const [boardThemeId, setBoardThemeId] = useState<BoardThemeId>(initialPrefs.boardTheme);
   const [progress, setProgress] = useState<ProgressMap>(() => loadProgress());
 
-  // Navigation & Setup State
-  const [activeNav, setActiveNav] = useState<ActiveNavTab>('bosses');
+  // Navigation & Setup State (starts on the Landing Home Page!)
+  const [activeNav, setActiveNav] = useState<ActiveNavTab>('home');
   const [matchLive, setMatchLive] = useState<boolean>(false);
   const [mode, setMode] = useState<GameMode>('boss');
   const [bossId, setBossId] = useState<BossId>('desert');
@@ -106,8 +112,9 @@ export function App() {
   const [shieldMode, setShieldMode] = useState<ShieldMode>('shield');
   const [timeControlSec, setTimeControlSec] = useState<number>(600);
 
-  // Board-Only Focus Mode & Free Zoom State
+  // Board-Only Focus Mode, Mobile Match Sheet & Free Zoom State
   const [boardOnly, setBoardOnly] = useState<boolean>(false);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState<boolean>(false);
   const [showBarsInBoardOnly, setShowBarsInBoardOnly] = useState<boolean>(false);
   const [boardZoom, setBoardZoom] = useState<number>(1);
   const boardWheelRef = useRef<HTMLDivElement | null>(null);
@@ -304,6 +311,14 @@ export function App() {
     }
 
     if (isPhone) {
+      if (matchLive && h > 500) {
+        // Zero-scroll native phone match screen:
+        // top bar (44) + 2 player bars (92) + live tactical strip (56/82/30) + fixed bottom dock (58) + gaps (28)
+        const maxW = w - 12 - gaugeReserve;
+        const verticalChrome = mode === 'local2p' ? 250 : powerTargeting ? 306 : 276;
+        const maxH = h - verticalChrome;
+        return Math.max(224, Math.min(maxW, maxH, 540));
+      }
       const maxW = w - 16 - gaugeReserve;
       const maxH = h < 540 ? h - 130 : Math.max(260, h - 224);
       return Math.max(244, Math.min(maxW, maxH, 540));
@@ -322,7 +337,7 @@ export function App() {
     const maxW = w - railW - panelW - 64 - gaugeReserve;
     const maxH = h - 184;
     return Math.max(300, Math.min(maxW, maxH, 620));
-  }, [boardOnly, mode, showBarsInBoardOnly, viewportSize]);
+  }, [boardOnly, matchLive, mode, powerTargeting, showBarsInBoardOnly, viewportSize]);
 
   const zoomedBoardPx = Math.round(baseBoardPx * boardZoom);
 
@@ -2501,12 +2516,77 @@ export function App() {
     );
   };
 
+  const handleReturnHome = useCallback(() => {
+    if (modeRef.current === 'online') {
+      handleLeaveOnlineRoom();
+    } else {
+      resetToLobby('boss');
+    }
+    setBoardOnly(false);
+    setMobileSheetOpen(false);
+    setActiveNav('home');
+  }, [handleLeaveOnlineRoom, resetToLobby]);
+
+  useEffect(() => {
+    if (!matchLive) {
+      setMobileSheetOpen(false);
+    }
+  }, [matchLive]);
+
+  const isHomePage = activeNav === 'home' && !boardOnly;
+
   return (
-    <div className={`app-shell ${boardOnly ? 'is-board-only' : ''}`}>
+    <div
+      className={`app-shell ${boardOnly ? 'is-board-only' : ''} ${
+        isHomePage ? 'is-home-page' : ''
+      } ${matchLive && !boardOnly ? 'is-mobile-live' : ''}`}
+    >
+      {/* Full Landing Home Page (first screen before entering the game arena) */}
+      {isHomePage ? (
+        <HomeLandingPage
+          lang={lang}
+          soundEnabled={soundEnabled}
+          boardTheme={boardTheme}
+          boardThemeId={boardThemeId}
+          progress={progress}
+          onToggleLang={() => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'))}
+          onToggleSound={() => setSoundEnabled((prev) => !prev)}
+          onSelectBoardTheme={setBoardThemeId}
+          onEnterBossArena={(chosenBoss) => {
+            if (chosenBoss) {
+              setBossId(chosenBoss);
+              setBossMessage(pickDialogue(BOSSES[chosenBoss], 'intro'));
+            }
+            resetToLobby('boss');
+            setActiveNav('bosses');
+            window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+          }}
+          onEnterOnline={() => {
+            resetToLobby('online');
+            setActiveNav('online');
+            window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+          }}
+          onEnterLocal2P={() => {
+            resetToLobby('local2p');
+            setActiveNav('local2p');
+            window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+          }}
+          onEnterCompendium={() => {
+            setActiveNav('compendium');
+            window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+          }}
+        />
+      ) : (
+        <>
       {/* Left Chess.com-style Dark Navigation Sidebar (hidden in Board-Only Focus Mode) */}
       {!boardOnly && (
         <aside className="left-rail">
-          <div className="rail-brand">
+          <button
+            type="button"
+            className="rail-brand rail-brand-btn"
+            onClick={handleReturnHome}
+            title={t('navHome', lang)}
+          >
             <div className="brand-mark">
               <Crown size={22} />
             </div>
@@ -2514,7 +2594,7 @@ export function App() {
               <span className="brand-name">{t('brandTitle', lang)}</span>
               <span className="brand-sub">{t('brandSub', lang)}</span>
             </div>
-          </div>
+          </button>
 
           <nav className="rail-nav">
             <button
@@ -2593,6 +2673,21 @@ export function App() {
                 ))}
               </div>
             </div>
+
+            {/* Compact Board-Only Focus Button for Mobile Live Header */}
+            {matchLive && (
+              <button
+                type="button"
+                className="rail-util-btn rail-mobile-focus-btn"
+                title={t('boardOnlyMode', lang)}
+                onClick={() => {
+                  setBoardOnly(true);
+                  setBoardZoom(1);
+                }}
+              >
+                <Maximize2 size={15} />
+              </button>
+            )}
 
             {/* Compact Theme Cycle Button for Mobile & Tablet header */}
             <button
@@ -3142,6 +3237,86 @@ export function App() {
 
               {(!boardOnly || showBarsInBoardOnly) && renderPlayerStrip(topIsBlack ? 'w' : 'b')}
 
+              {/* Native Zero-Scroll Mobile Live Tactical Strip (<= 600px, during active match) */}
+              {matchLive && !boardOnly && (
+                <div className="mobile-live-tactical-strip">
+                  {mode === 'boss' && (
+                    <div
+                      className={`mobile-boss-live-bar ${telegraph ? 'is-telegraph' : ''}`}
+                      style={
+                        {
+                          '--boss-accent': boss.accentColor,
+                          '--boss-soft': boss.accentSoft,
+                        } as React.CSSProperties
+                      }
+                    >
+                      <span className="mobile-boss-cd" dir="ltr">
+                        {telegraph ? (
+                          <>
+                            <AlertTriangle size={12} color="#ff5d52" />
+                            {Math.max(0, telegraph.secondsLeft).toFixed(1)}s
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles size={12} color={boss.accentColor} />
+                            {Math.max(0, Math.ceil(cheatCooldownSec))}s
+                          </>
+                        )}
+                      </span>
+                      <span className="mobile-boss-line">
+                        {telegraph ? telegraph.label[lang] : bossMessage[lang]}
+                      </span>
+                      {shieldMode === 'shield' && (
+                        <button
+                          type="button"
+                          className={`mobile-shield-pill ${canUseShield ? 'is-ready' : ''}`}
+                          disabled={!canUseShield || Boolean(gameOver)}
+                          onClick={handleDeployShield}
+                        >
+                          <Shield size={13} />
+                          <span dir="ltr">{shieldsLeft}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {mode === 'online' && onlineLobby.rulesMode === 'powers' && (
+                    <PvpPowerBar
+                      compact
+                      myPowers={myPvpPowers}
+                      charges={myPowerCharges}
+                      myColor={myOnlineColor}
+                      isMyTurn={currentTurn === myOnlineColor && !gameOver}
+                      usedPowerThisTurn={usedPowerThisTurn}
+                      canRewind={Boolean(onlineRewindRef.current[myOnlineColor])}
+                      targeting={powerTargeting}
+                      lang={lang}
+                      onStartPower={handleStartPvpPower}
+                      onSelectMiragePiece={(piece) =>
+                        setPowerTargeting((prev) => (prev ? { ...prev, miragePiece: piece } : null))
+                      }
+                      onConfirmMultiTarget={handleConfirmMultiTarget}
+                      onCancelTargeting={() => setPowerTargeting(null)}
+                    />
+                  )}
+
+                  {(mode === 'local2p' || (mode === 'online' && onlineLobby.rulesMode === 'classic')) && (
+                    <div className="mobile-turn-pill">
+                      <span className={`turn-dot ${currentTurn === 'w' ? 'dot-white' : 'dot-black'}`} />
+                      <span>
+                        {mode === 'online'
+                          ? currentTurn === myOnlineColor
+                            ? t('yourTurn', lang)
+                            : `${onlineRole === 'host' ? onlineLobby.guestName : onlineLobby.hostName}...`
+                          : currentTurn === 'w'
+                          ? t('whiteTurn', lang)
+                          : t('blackTurn', lang)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Compact Mobile/Tablet Boss Speech Strip in Board-Only Full-Screen Mode (< 1120px) */}
               {boardOnly && mode === 'boss' && (
                 <div
@@ -3316,6 +3491,206 @@ export function App() {
           </div>
         )}
       </main>
+
+      {/* Native Mobile Fixed Bottom Match Action Bar (<= 600px during live match) */}
+      {matchLive && !boardOnly && (
+        <nav className="mobile-match-bottom-bar" aria-label="Match Controls">
+          <button
+            type="button"
+            className={`mobile-dock-btn ${mobileSheetOpen ? 'is-active' : ''}`}
+            onClick={() => setMobileSheetOpen((open) => !open)}
+          >
+            <span className="mobile-dock-icon-wrap">
+              <ListOrdered size={19} />
+              {moves.length > 0 && (
+                <span className="mobile-dock-badge" dir="ltr">
+                  {moves.length}
+                </span>
+              )}
+            </span>
+            <span>{t('movesTab', lang)}</span>
+          </button>
+
+          <button
+            type="button"
+            className="mobile-dock-btn"
+            onClick={() => setFlipped((f) => !f)}
+          >
+            <ArrowUpDown size={19} />
+            <span>{t('flipBoard', lang)}</span>
+          </button>
+
+          {mode === 'local2p' ? (
+            <button
+              type="button"
+              className="mobile-dock-btn"
+              disabled={moves.length === 0 || Boolean(gameOver)}
+              onClick={handleUndo2P}
+            >
+              <Undo2 size={19} />
+              <span>{t('undoMove', lang)}</span>
+            </button>
+          ) : mode === 'online' ? (
+            <button
+              type="button"
+              className="mobile-dock-btn"
+              onClick={() => {
+                transportRef.current?.send({ type: 'BACK_TO_LOBBY' });
+                setMatchLive(false);
+                matchLiveRef.current = false;
+                setGameOver(null);
+                gameOverRef.current = null;
+                setPowerTargeting(null);
+              }}
+            >
+              <SlidersHorizontal size={19} />
+              <span>{t('leaveRoom', lang)}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="mobile-dock-btn"
+              onClick={() => startMatch(mode, bossId, difficulty, shieldMode, timeControlSec)}
+            >
+              <RotateCcw size={19} />
+              <span>{t('newGame', lang)}</span>
+            </button>
+          )}
+
+          {!gameOver ? (
+            <button
+              type="button"
+              className="mobile-dock-btn is-danger"
+              onClick={handleResign}
+            >
+              <Flag size={19} />
+              <span>{t('resign', lang)}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="mobile-dock-btn"
+              onClick={() => resetToLobby(mode)}
+            >
+              <SlidersHorizontal size={19} />
+              <span>{mode === 'boss' ? t('changeBoss', lang) : t('newGame', lang)}</span>
+            </button>
+          )}
+        </nav>
+      )}
+
+      {/* Mobile Slide-Up Bottom Sheet Drawer for Full Move History & Cheat/Power Logs */}
+      {mobileSheetOpen && matchLive && !boardOnly && (
+        <div
+          className="mobile-sheet-backdrop"
+          onClick={() => setMobileSheetOpen(false)}
+        >
+          <div
+            className="mobile-sheet-drawer"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mobile-sheet-header">
+              <div className="mobile-sheet-handle" />
+              <div className="mobile-sheet-title-row">
+                <span>
+                  {t('movesTab', lang)} & {mode === 'online' ? t('powersLogTab', lang) : t('cheatsTab', lang)}
+                </span>
+                <button
+                  type="button"
+                  className="mobile-sheet-close"
+                  onClick={() => setMobileSheetOpen(false)}
+                  aria-label="Close"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            <div className="mobile-sheet-body">
+              <ActiveMatchPanel
+                mode={mode}
+                bossId={bossId}
+                difficulty={difficulty}
+                shieldMode={shieldMode}
+                shieldsLeft={shieldsLeft}
+                bossMood={bossMood}
+                bossMessage={bossMessage}
+                cheatCooldownSec={cheatCooldownSec}
+                cheatMaxCooldownSec={cheatMaxCooldownSec}
+                telegraph={telegraph}
+                effects={effects}
+                now={now}
+                moves={moves}
+                cheatLogs={cheatLogs}
+                turn={currentTurn}
+                isBossThinking={isBossThinking}
+                isGameOver={Boolean(gameOver)}
+                lang={lang}
+                canUseShield={canUseShield}
+                onDeployShield={() => {
+                  handleDeployShield();
+                  setMobileSheetOpen(false);
+                }}
+                onFlipBoard={() => {
+                  setFlipped((f) => !f);
+                  setMobileSheetOpen(false);
+                }}
+                onResign={() => {
+                  setMobileSheetOpen(false);
+                  handleResign();
+                }}
+                onNewGame={() => {
+                  setMobileSheetOpen(false);
+                  startMatch(mode, bossId, difficulty, shieldMode, timeControlSec);
+                }}
+                onChangeBoss={() => {
+                  setMobileSheetOpen(false);
+                  resetToLobby('boss');
+                }}
+                onUndo2P={() => {
+                  handleUndo2P();
+                  setMobileSheetOpen(false);
+                }}
+                onlineRoomId={onlineLobby.roomId}
+                onlineRulesMode={onlineLobby.rulesMode}
+                myOnlineColor={myOnlineColor}
+                onlineOpponentName={
+                  onlineRole === 'host' ? onlineLobby.guestName : onlineLobby.hostName
+                }
+                myPvpPowers={myPvpPowers}
+                myPowerCharges={myPowerCharges}
+                usedPowerThisTurn={usedPowerThisTurn}
+                canOnlineRewind={Boolean(onlineRewindRef.current[myOnlineColor])}
+                powerTargeting={powerTargeting}
+                onStartPvpPower={(pid) => {
+                  setMobileSheetOpen(false);
+                  handleStartPvpPower(pid);
+                }}
+                onSelectMiragePiece={(piece) =>
+                  setPowerTargeting((prev) => (prev ? { ...prev, miragePiece: piece } : null))
+                }
+                onConfirmMultiTarget={handleConfirmMultiTarget}
+                onCancelTargeting={() => setPowerTargeting(null)}
+                onBackToOnlineLobby={() => {
+                  setMobileSheetOpen(false);
+                  transportRef.current?.send({ type: 'BACK_TO_LOBBY' });
+                  setMatchLive(false);
+                  matchLiveRef.current = false;
+                  setGameOver(null);
+                  gameOverRef.current = null;
+                  setPowerTargeting(null);
+                }}
+                onLeaveOnlineRoom={() => {
+                  setMobileSheetOpen(false);
+                  handleLeaveOnlineRoom();
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+        </>
+      )}
     </div>
   );
 }

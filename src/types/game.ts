@@ -12,7 +12,7 @@ export type ShieldMode = 'pure' | 'shield';
 
 export type BoardThemeId = 'classic' | 'walnut' | 'slate' | 'tournament';
 
-export type ActiveNavTab = 'bosses' | 'online' | 'local2p' | 'compendium';
+export type ActiveNavTab = 'home' | 'bosses' | 'online' | 'local2p' | 'compendium';
 
 export type PvpPowerId = BossId | 'lightning' | 'shield' | 'trap';
 

@@ -20,6 +20,7 @@ interface Props {
   canRewind: boolean;
   targeting: PowerTargetingState | null;
   lang: Language;
+  compact?: boolean;
   onStartPower: (powerId: PvpPowerId) => void;
   onSelectMiragePiece: (piece: PieceSymbol) => void;
   onConfirmMultiTarget: () => void;
@@ -37,6 +38,7 @@ export const PvpPowerBar: React.FC<Props> = ({
   canRewind,
   targeting,
   lang,
+  compact = false,
   onStartPower,
   onSelectMiragePiece,
   onConfirmMultiTarget,
@@ -77,7 +79,7 @@ export const PvpPowerBar: React.FC<Props> = ({
 
     return (
       <div
-        className="pvp-targeting-banner"
+        className={`pvp-targeting-banner ${compact ? 'is-compact-tray' : ''}`}
         style={{ '--power-accent': def.accentColor } as React.CSSProperties}
       >
         <div className="targeting-top-row">
@@ -130,6 +132,46 @@ export const PvpPowerBar: React.FC<Props> = ({
       : myPowers.length === 2 || myPowers.length === 4
       ? 'cols-2'
       : 'cols-3';
+
+  if (compact) {
+    return (
+      <div className="pvp-power-dock is-compact-tray">
+        <div className="pvp-compact-scroll">
+          {myPowers.map((pid) => {
+            const def = PVP_POWERS[pid];
+            const left = charges[pid] ?? 0;
+            const disabled =
+              !isMyTurn ||
+              usedPowerThisTurn ||
+              left <= 0 ||
+              (pid === 'time' && !canRewind);
+            return (
+              <button
+                key={pid}
+                type="button"
+                disabled={disabled}
+                className="pvp-compact-pill"
+                style={{ '--power-accent': def.accentColor } as React.CSSProperties}
+                onClick={() => onStartPower(pid)}
+                title={def.shortDesc[lang]}
+              >
+                <PowerAvatar
+                  powerId={pid}
+                  size={26}
+                  mood={disabled ? 'neutral' : 'cheating'}
+                  rounded={6}
+                />
+                <span className="pvp-compact-name">{def.name[lang]}</span>
+                <span className="pvp-compact-uses" dir="ltr">
+                  ×{left}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="pvp-power-dock">

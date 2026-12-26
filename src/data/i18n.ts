@@ -4,6 +4,7 @@ export const UI_TEXT = {
   brandTitle: { ar: 'شطرنج الزعماء', en: 'BossChess' },
   brandSub: { ar: 'تحدّي الغشاشين', en: 'Cheating Bosses' },
 
+  navHome: { ar: 'الرئيسية', en: 'Home' },
   navBosses: { ar: 'حلبة الزعماء', en: 'Boss Arena' },
   navOnline: { ar: 'لعب أونلاين', en: 'Online PvP' },
   navLocal2p: { ar: 'لاعبين معاً', en: 'Pass & Play' },
@@ -170,6 +171,54 @@ export const UI_TEXT = {
   targetTrapStep: { ar: '🎯 اضغط على مربعات فارغة لزرع الفخاخ المخفية', en: '🎯 Click empty squares to plant hidden traps' },
   powersLogTab: { ar: 'سجل القدرات', en: 'Power Log' },
   noPowersCastYet: { ar: 'لم يتم استخدام أي قدرة بعد...', en: 'No powers cast yet...' },
+
+  // Landing / Home Page
+  homeNavBosses: { ar: 'الزعماء', en: 'Bosses' },
+  homeNavPowers: { ar: 'القدرات', en: 'Powers' },
+  homeNavModes: { ar: 'الأوضاع', en: 'Modes' },
+  homePlayNow: { ar: 'العب الآن', en: 'Play Now' },
+  homeHeroKicker: { ar: 'شطرنج بطابع Chess.com · بدون تسجيل أو تحميل', en: 'Chess.com-crafted arena · Zero install' },
+  homeHeroTitle: { ar: 'شطرنج بقواعدهم.. وقدراتك إنت.', en: 'Chess by their tricks. Victory by yours.' },
+  homeHeroSub: {
+    ar: 'واجه 6 زعماء كل واحد بيغش بأسلوبه من العواصف الرملية لحد تجميد قطعك، أو اعمل روم أونلاين مع صاحبك واختاروا من 1 لـ 9 قدرات توجّهوها بإيديكم على الرقعة.',
+    en: 'Face 6 cheating bosses from blinding sandstorms to frozen pieces, or open an online room with a friend and aim 1 to 9 tactical powers straight onto the board.',
+  },
+  homePrimaryCta: { ar: 'واجه الزعماء الآن', en: 'Challenge the Bosses' },
+  homeSecondaryCta: { ar: 'اعمل روم أونلاين مع صاحبك', en: 'Play Online with a Friend' },
+  homeLocalLink: { ar: 'أو العب ضد صاحبك على نفس الجهاز', en: 'Or play locally on the same device' },
+  homeFactBosses: { ar: '6 زعماء غشاشين', en: '6 Cheating Bosses' },
+  homeFactTiers: { ar: '4 مستويات صعوبة', en: '4 Difficulty Tiers' },
+  homeFactPowers: { ar: '9 قدرات أونلاين يدوية', en: '9 Targeted PvP Powers' },
+  homeFactFree: { ar: 'لعب فوري على أي جهاز', en: 'Instant Play on Any Device' },
+  homePreviewTapHint: { ar: 'اضغط على أي زعيم لمعاينة غشّته على الرقعة', en: 'Tap any boss to preview their cheat live' },
+  homeChallengeSelected: { ar: 'تحدَّ', en: 'Challenge' },
+
+  homeModesTitle: { ar: 'اختار ساحة اللعب', en: 'Pick Your Arena' },
+  homeModesSub: { ar: 'كل وضع مصمّم بتجربة مختلفة — من تحدي الزعماء لحد مواجهات الأونلاين مع صحابك.', en: 'Every mode brings a different tactical rhythm — solo boss battles, online rooms, or couch chess.' },
+  homeModeBossTitle: { ar: 'حلبة الزعماء الغشاشين', en: 'Cheating Bosses Arena' },
+  homeModeBossDesc: {
+    ar: '6 زعماء بذكاء اصطناعي من 700 لـ 2100 ELO. تقدر تلعب بتحدي صافي للتاج الذهبي أو بدرع مضاد للغش.',
+    en: '6 AI bosses from 700 to 2100 ELO. Play Pure Challenge for the Gold Crown or bring Anti-Cheat Shields.',
+  },
+  homeModeBossAction: { ar: 'ادخل حلبة الزعماء', en: 'Enter Boss Arena' },
+  homeModeOnlineTitle: { ar: 'غرف الأونلاين والقدرات', en: 'Online Rooms & PvP Powers' },
+  homeModeOnlineDesc: {
+    ar: 'اكريت روم بـ Room ID وشاركه مع صاحبك. اختاروا شطرنج كلاسيكي أو قدرات (من 1 لـ 9 قدرات لكل لاعب) بتوجيه يدوي كامل.',
+    en: 'Create a Room ID and share it with your friend. Play Classic Chess or Powers Arena (1–9 powers each) with manual targeting.',
+  },
+  homeModeOnlineAction: { ar: 'افتح أو ادخل روم', en: 'Create or Join Room' },
+  homeModeLocalTitle: { ar: 'لاعبين على نفس الجهاز', en: 'Pass & Play (2 Players)' },
+  homeModeLocalDesc: { ar: 'شطرنج كلاسيكي بساعات مستقلة، قلب الرقعة، وإمكانية التراجع.', en: 'Classic 2-player chess with independent clocks, board flip, and undo.' },
+  homeModeTrophyTitle: { ar: 'سجل الإنجازات والتيجان', en: 'Boss Trophy Hall' },
+  homeModeTrophyProgress: { ar: 'التحديات المكتملة', en: 'Challenges Cleared' },
+
+  homeRosterTitle: { ar: 'تعرّف على الزعماء الستة', en: 'Meet the 6 Cheating Bosses' },
+  homeRosterSub: { ar: 'كل زعيم ليه شخصيته وكلامه المباشر وغشّة بتقلب موازين الجيم — هتقدر تغلبهم؟', en: 'Each boss brings their own taunts, element, and board-bending cheat.' },
+
+  homePowersTitle: { ar: 'ترسانة الـ 9 قدرات في الأونلاين', en: '9 Manually-Targeted Online Powers' },
+  homePowersSub: { ar: 'قبل كل جيم أونلاين حدّدوا عدد القدرات (من 1 لـ 9)، وأثناء دورك اختار القطعة أو المربع بإيدك على الرقعة.', en: 'Choose 1 to 9 powers before the match, then aim directly onto pieces or squares during your turn.' },
+  homePowersCta: { ar: 'جرّب القدرات مع صاحبك أونلاين', en: 'Launch Online Powers Room' },
+  homeFooterNote: { ar: 'اختار لون الرقعة المفضّل ليك وابدأ أول جيم:', en: 'Pick your board theme and jump straight in:' },
 } as const;
 
 export function t(key: keyof typeof UI_TEXT, lang: Language): string {
