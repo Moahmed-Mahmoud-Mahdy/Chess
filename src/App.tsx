@@ -3965,6 +3965,64 @@ export function App() {
         )}
       </main>
 
+      {/* Native Mobile Fixed Bottom Navigation Bar (<= 768px when not in live match) */}
+      {!boardOnly && (
+        <nav className="mobile-bottom-nav" aria-label="Primary Navigation">
+          <button
+            type="button"
+            className={`mobile-nav-tab ${activeNav === 'bosses' ? 'is-active' : ''}`}
+            onClick={() => {
+              setActiveNav('bosses');
+              if (mode !== 'boss') {
+                if (mode === 'online') handleLeaveOnlineRoom();
+                resetToLobby('boss');
+              }
+            }}
+          >
+            <Swords size={19} />
+            <span>{t('navBosses', lang)}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mobile-nav-tab ${activeNav === 'online' ? 'is-active' : ''}`}
+            onClick={() => {
+              setActiveNav('online');
+              if (mode !== 'online') {
+                resetToLobby('online');
+              }
+            }}
+          >
+            <Wifi size={19} />
+            <span>{t('navOnline', lang)}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mobile-nav-tab ${activeNav === 'local2p' ? 'is-active' : ''}`}
+            onClick={() => {
+              setActiveNav('local2p');
+              if (mode !== 'local2p') {
+                if (mode === 'online') handleLeaveOnlineRoom();
+                resetToLobby('local2p');
+              }
+            }}
+          >
+            <Users size={19} />
+            <span>{t('navLocal2p', lang)}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mobile-nav-tab ${activeNav === 'compendium' ? 'is-active' : ''}`}
+            onClick={() => setActiveNav('compendium')}
+          >
+            <Trophy size={19} />
+            <span>{t('navCompendium', lang)}</span>
+          </button>
+        </nav>
+      )}
+
       {/* Native Mobile Fixed Bottom Match Action Bar (<= 600px during live match) */}
       {matchLive && !boardOnly && (
         <nav className="mobile-match-bottom-bar" aria-label="Match Controls">

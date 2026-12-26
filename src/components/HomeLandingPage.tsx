@@ -28,6 +28,7 @@ import { t } from '../data/i18n';
 import { BossAvatar } from './BossAvatar';
 import { PowerAvatar } from './PowerAvatar';
 import { ChessPieceSvg } from './ChessPieceSvg';
+import { SandstormCanvas } from './SandstormCanvas';
 
 interface Props {
   lang: Language;
@@ -322,11 +323,15 @@ export const HomeLandingPage: React.FC<Props> = ({
                   }),
                 )}
 
-                {/* Desert Sandstorm Veil Preview over Top Half */}
+                {/* Living 60fps Desert Sandstorm Preview over Top Half */}
                 {featuredBossId === 'desert' && (
-                  <div className="home-demo-sandstorm">
-                    <span className="home-demo-sand-badge">🌪️ {featuredBoss.cheatName[lang]}</span>
-                  </div>
+                  <SandstormCanvas
+                    active
+                    rowsCovered={4}
+                    coverBottom={false}
+                    secondsLeft={30}
+                    badgeLabel={featuredBoss.cheatName[lang]}
+                  />
                 )}
 
                 {/* Chronos Time Warp Ring Preview */}
