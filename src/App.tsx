@@ -2355,7 +2355,7 @@ export function App() {
           powerId: 'trap',
           step: 'pick_squares',
           selectedSquares: [],
-          maxSquares: 2,
+          maxSquares: 4,
           miragePiece: 'q',
         });
         return;
@@ -2490,7 +2490,7 @@ export function App() {
         }
       }
 
-      // 3. Multi-square powers (Volcano 3 tiles / Shadow Mirage 2 tiles / Hidden Trap 2 tiles)
+      // 3. Multi-square powers (Volcano 3 tiles / Shadow Mirage 2 tiles / Hidden Trap 4 tiles)
       if (powerTargeting.powerId === 'shadow') {
         // Clicking one of your own real non-King pieces copies its piece type immediately for cloning!
         const clickedOwn = chessRef.current.get(sq);

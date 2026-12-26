@@ -156,12 +156,12 @@ export const PVP_POWERS: Record<PvpPowerId, PvpPowerDefinition> = {
     id: 'trap',
     name: { ar: 'الفخ الخفي', en: 'Hidden Trap' },
     shortDesc: {
-      ar: 'تزرع فخين مخفيين على مربعات تختارها — لو خصمك وقف عليهم يتجمّد دورين وتسرق 8 ثواني!',
-      en: 'Plant 2 secret traps on empty squares — if rival steps on one, they freeze 2 turns & lose 8s!',
+      ar: 'تزرع 4 فخاخ مخفية في المرة الواحدة على مربعات تختارها — لو خصمك وقف عليهم يتجمّد دورين وتسرق 8 ثواني!',
+      en: 'Plant 4 secret traps per cast on empty squares — if rival steps on one, they freeze 2 turns & lose 8s!',
     },
     targetingHint: {
-      ar: 'اختر مربعين فارغين لزرع فخين مخفيين لا يراهما خصمك',
-      en: 'Click 2 empty squares to plant secret stasis traps',
+      ar: 'اختر 4 مربعات فارغة لزرع فخاخ مخفية لا يراها خصمك',
+      en: 'Click 4 empty squares to plant secret stasis traps',
     },
     maxUses: 2,
     accentColor: '#f43f5e',

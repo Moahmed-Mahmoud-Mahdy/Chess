@@ -855,10 +855,10 @@ export function executePvpPower(params: {
     }
   }
 
-  // 8. TRAP: Hidden Stasis Traps (2 invisible traps on empty squares — freeze 2 turns & steal 8s on trigger!)
+  // 8. TRAP: Hidden Stasis Traps (up to 4 invisible traps on empty squares — freeze 2 turns & steal 8s on trigger!)
   if (powerId === 'trap' && targetSquares.length > 0) {
     const planted: Square[] = [];
-    for (const sq of targetSquares.slice(0, 2)) {
+    for (const sq of targetSquares.slice(0, 4)) {
       if (!chess.get(sq)) {
         nextEffects.hiddenTraps = nextEffects.hiddenTraps.filter(
           (tr) => !(tr.square === sq && tr.ownerColor === caster),
@@ -877,7 +877,7 @@ export function executePvpPower(params: {
     return {
       effects: nextEffects,
       logText: {
-        ar: `🎯 ${casterLabel.ar} زرع ${planted.length} فخ مخفي على الرقعة — احذر أين تتحرك!`,
+        ar: `🎯 ${casterLabel.ar} زرع ${planted.length} فخاخ مخفية على الرقعة — احذر أين تتحرك!`,
         en: `🎯 ${casterLabel.en} planted ${planted.length} hidden stasis traps — watch your step!`,
       },
     };
