@@ -76,6 +76,7 @@ import {
   getValidSlideSources,
   getValidSwapPartners,
   getValidSwapSources,
+  isLavaCheckmate,
 } from './engine/pvpPowerEngine';
 import { OnlineRoomTransport } from './network/onlineTransport';
 import { computeBestMove, type AIRequest, type AIResponse } from './engine/chessAI';
@@ -447,10 +448,41 @@ export function App() {
   );
 
   const checkChessGameOver = useCallback(
-    (chess: Chess): boolean => {
+    (
+      chess: Chess,
+      fxOverride?: ActiveCheatEffects,
+      timestamp?: number,
+      broadcastLavaMate = false,
+    ): boolean => {
       if (chess.isCheckmate()) {
         const winner: Color = chess.turn() === 'w' ? 'b' : 'w';
         finishGame({ winner, reason: 'checkmate' });
+        return true;
+      }
+      const fx = fxOverride ?? effectsRef.current;
+      const ts = timestamp ?? Date.now();
+      if (isLavaCheckmate(chess, fx, ts)) {
+        const winner: Color = chess.turn() === 'w' ? 'b' : 'w';
+        const lavaMateMsg: LocalizedText = {
+          ar: '🔥 كش مات في بيت النار! الملك اتحاصر بالحمم بدون أي مهرب أو تضحية!',
+          en: '🔥 Lava Ring Checkmate! The King is trapped in fire with no escape or block!',
+        };
+        soundEngine.playVolcano();
+        showToast(lavaMateMsg, '#e85d2a');
+        setCheatLogs((prev) => [
+          ...prev,
+          {
+            id: `${ts}-lavamate`,
+            moveNumber: Math.max(1, Math.ceil(movesRef.current.length / 2)),
+            type: 'burn',
+            text: lavaMateMsg,
+            accentColor: '#e85d2a',
+          },
+        ]);
+        if (broadcastLavaMate && modeRef.current === 'online') {
+          transportRef.current?.send({ type: 'LAVA_CHECKMATE', winner });
+        }
+        finishGame({ winner, reason: 'lava_checkmate' });
         return true;
       }
       if (chess.isStalemate()) {
@@ -471,10 +503,11 @@ export function App() {
       }
       return false;
     },
-    [finishGame],
+    [finishGame, showToast],
   );
 
   // Ensure Freeze or Lava never causes an illegal soft-lock for the side to move
+  // (while preserving genuine Lava Checkmate when the King is in check with no non-lava escape or sacrifice!)
   const preventSoftLock = useCallback(
     (chess: Chess, curEffects: ActiveCheatEffects, timestamp: number): ActiveCheatEffects => {
       if (chess.isGameOver()) return curEffects;
@@ -482,6 +515,12 @@ export function App() {
       if (modeRef.current === 'boss' && turn !== 'w') return curEffects;
       const allMoves = chess.moves();
       if (allMoves.length === 0) return curEffects;
+
+      // If the King is in check and EVERY chess defense lands on active lava -> Lava Checkmate!
+      // Never extinguish the lava in this case.
+      if (isLavaCheckmate(chess, curEffects, timestamp)) {
+        return curEffects;
+      }
 
       const checkFiltered = (fx: ActiveCheatEffects) =>
         modeRef.current === 'online'
@@ -574,10 +613,11 @@ export function App() {
         if (!executed) return;
 
         const nowTs = Date.now();
-        // If Black landed on one of its own phantom clones, remove that clone
+        // If Black landed on one of its own phantom clones or a lava tile, clear that tile
         let updatedEffects: ActiveCheatEffects = {
           ...effectsRef.current,
           phantomClones: effectsRef.current.phantomClones.filter((cl) => cl.square !== executed!.to),
+          lavaTiles: effectsRef.current.lavaTiles.filter((l) => l.square !== executed!.to),
           // If Black captured a frozen White piece, remove its frozen badge
           frozenPieces: effectsRef.current.frozenPieces.filter((fp) => fp.square !== executed!.to),
         };
@@ -1105,6 +1145,7 @@ export function App() {
       let nextEffects: ActiveCheatEffects = {
         ...effectsRef.current,
         phantomClones: effectsRef.current.phantomClones.filter((c) => c.square !== to),
+        lavaTiles: effectsRef.current.lavaTiles.filter((l) => l.square !== to),
         shieldedPieces: [...(effectsRef.current.shieldedPieces ?? [])],
         hiddenTraps: [...(effectsRef.current.hiddenTraps ?? [])],
       };
@@ -1233,7 +1274,7 @@ export function App() {
         });
       }
 
-      if (checkChessGameOver(chess)) return;
+      if (checkChessGameOver(chess, nextEffects, curTs, true)) return;
 
       // Trigger Boss AI response
       if (modeRef.current === 'boss' && chess.turn() === 'b') {
@@ -1551,7 +1592,7 @@ export function App() {
         });
       }
 
-      checkChessGameOver(chess);
+      checkChessGameOver(chess, safeFx, curTs, broadcast);
     },
     [checkChessGameOver, preventSoftLock, showToast],
   );
@@ -1636,6 +1677,7 @@ export function App() {
       let nextEffects: ActiveCheatEffects = {
         ...effectsRef.current,
         phantomClones: effectsRef.current.phantomClones.filter((c) => c.square !== to),
+        lavaTiles: effectsRef.current.lavaTiles.filter((l) => l.square !== to),
         shieldedPieces: [...(effectsRef.current.shieldedPieces ?? [])],
         hiddenTraps: [...(effectsRef.current.hiddenTraps ?? [])],
       };
@@ -1907,6 +1949,14 @@ export function App() {
 
       if (packet.type === 'MIRAGE_POOF') {
         applyRemoteMiragePoof(packet.square);
+        return;
+      }
+
+      if (packet.type === 'LAVA_CHECKMATE') {
+        if (!gameOverRef.current) {
+          soundEngine.playVolcano();
+          finishGame({ winner: packet.winner, reason: 'lava_checkmate' });
+        }
         return;
       }
 

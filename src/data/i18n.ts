@@ -63,6 +63,7 @@ export const UI_TEXT = {
   drawTitle: { ar: 'تعادل!', en: 'Draw!' },
 
   reasonCheckmate: { ar: 'بكش مات نظيف', en: 'by Checkmate' },
+  reasonLavaCheckmate: { ar: '🔥 كش مات في بيت النار (الحمم البركانية)!', en: '🔥 by Lava Ring Checkmate!' },
   reasonTimeout: { ar: 'بانتهاء الوقت', en: 'on Time' },
   reasonResign: { ar: 'بالاستسلام', en: 'by Resignation' },
   reasonStalemate: { ar: 'بخنق الملك (Stalemate)', en: 'by Stalemate' },

@@ -454,6 +454,32 @@ export function isSquareHiddenBySandstormForViewer(
 }
 
 /**
+ * Detects "Lava Checkmate": the side to move is in check, active lava tiles block that side,
+ * and EVERY legal chess move (king escape, piece sacrifice/interposition, or capture)
+ * lands on an active lava tile — leaving zero non-lava defense!
+ */
+export function isLavaCheckmate(
+  chess: Chess,
+  effects: ActiveCheatEffects,
+  now: number,
+): boolean {
+  if (!chess.inCheck() || chess.isCheckmate()) return false;
+  const turn = chess.turn();
+  const activeLavaSet = new Set(
+    effects.lavaTiles
+      .filter((l) => l.expiresAt > now && (l.blockedColor ?? 'w') === turn)
+      .map((l) => l.square),
+  );
+  if (activeLavaSet.size === 0) return false;
+
+  const allMoves = chess.moves({ verbose: true });
+  if (allMoves.length === 0) return false;
+
+  const hasNonLavaDefense = allMoves.some((m) => !activeLavaSet.has(m.to));
+  return !hasNonLavaDefense;
+}
+
+/**
  * Symmetric legal move filtering for Online PvP (respects Freeze, Lava & Aegis Shield!).
  */
 export function getPvpFilteredLegalMoves(
@@ -689,9 +715,9 @@ export function executePvpPower(params: {
     };
   }
 
-  // 4. VOLCANO: Targeted Molten Wall (3 squares for 20s blocking opponent!)
+  // 4. VOLCANO: Targeted Molten Wall (3 squares for 10s blocking opponent — traps King + Check = Lava Checkmate!)
   if (powerId === 'volcano' && targetSquares.length > 0) {
-    const durationMs = 20000;
+    const durationMs = 10000;
     const expiresAt = now + durationMs;
     const ignited: Square[] = [];
     for (const sq of targetSquares.slice(0, 3)) {
@@ -717,8 +743,8 @@ export function executePvpPower(params: {
     return {
       effects: nextEffects,
       logText: {
-        ar: `🌋 ${casterLabel.ar} أشعل الحمم على (${ignited.join(', ')}) لمدة 20 ثانية!`,
-        en: `🌋 ${casterLabel.en} ignited lava on (${ignited.join(', ')}) for 20s!`,
+        ar: `🌋 ${casterLabel.ar} أشعل الحمم على (${ignited.join(', ')}) لمدة 10 ثواني!`,
+        en: `🌋 ${casterLabel.en} ignited lava on (${ignited.join(', ')}) for 10s!`,
       },
     };
   }

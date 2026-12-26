@@ -220,6 +220,10 @@ export type OnlinePacket =
       type: 'MIRAGE_POOF';
       square: Square;
     }
+  | {
+      type: 'LAVA_CHECKMATE';
+      winner: Color;
+    }
   | { type: 'RESIGN'; loser: Color }
   | { type: 'REMATCH_REQUEST' }
   | { type: 'BACK_TO_LOBBY' };
@@ -258,6 +262,7 @@ export interface GameOverState {
   winner: 'w' | 'b' | 'draw';
   reason:
     | 'checkmate'
+    | 'lava_checkmate'
     | 'stalemate'
     | 'timeout'
     | 'resign'

@@ -76,12 +76,12 @@ export const PVP_POWERS: Record<PvpPowerId, PvpPowerDefinition> = {
     id: 'volcano',
     name: { ar: 'حمم البركان', en: 'Molten Wall' },
     shortDesc: {
-      ar: 'تختار بإيدك 3 مربعات فارغة تولّعهم بالحمم تمنع خصمك يدخلها 20 ثانية!',
-      en: 'Pick 3 empty squares to ignite with lava, blocking your rival for 20s!',
+      ar: 'تختار بإيدك 3 مربعات فارغة تولّعهم بالحمم 10 ثواني — ولو حاصرت الملك في النار وعملت كش بدون مهرب أو تضحية تتحسب مات!',
+      en: 'Ignite 3 empty squares with lava for 10s — trap the King in fire + check with no escape or block for Lava Checkmate!',
     },
     targetingHint: {
-      ar: 'اختر 3 مربعات فارغة لإشعال الحمم فيها',
-      en: 'Click 3 empty squares to ignite with lava',
+      ar: 'اختر 3 مربعات فارغة لإشعال الحمم فيها (10 ثواني)',
+      en: 'Click 3 empty squares to ignite with lava (10s)',
     },
     maxUses: 2,
     accentColor: '#e85d2a',

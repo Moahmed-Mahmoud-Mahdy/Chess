@@ -63,6 +63,7 @@ export const GameOverModal: React.FC<Props> = ({
 
   const reasonMap: Record<GameOverState['reason'], keyof typeof import('../data/i18n').UI_TEXT> = {
     checkmate: 'reasonCheckmate',
+    lava_checkmate: 'reasonLavaCheckmate',
     timeout: 'reasonTimeout',
     resign: 'reasonResign',
     stalemate: 'reasonStalemate',
@@ -74,7 +75,7 @@ export const GameOverModal: React.FC<Props> = ({
   return (
     <div className="gameover-backdrop">
       <div className="gameover-card">
-        <div className={`gameover-banner ${playerWonBoss ? 'is-win' : gameOver.winner === 'draw' ? 'is-draw' : 'is-loss'}`}>
+        <div className={`gameover-banner ${playerWonBoss || playerWonOnline ? 'is-win' : gameOver.winner === 'draw' ? 'is-draw' : 'is-loss'}`}>
           {mode === 'boss' ? (
             <BossAvatar
               bossId={bossId}
