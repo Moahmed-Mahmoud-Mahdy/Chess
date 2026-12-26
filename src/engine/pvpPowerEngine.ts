@@ -453,9 +453,9 @@ export function executePvpPower(params: {
     };
   }
 
-  // 5. DESERT: Sandstorm Veil (hides caster's half of the board for 10s from opponent!)
+  // 5. DESERT: Sandstorm Veil (hides caster's half of the board for 30s from opponent!)
   if (powerId === 'desert') {
-    const durationMs = 10000;
+    const durationMs = 30000;
     nextEffects.sandstormUntil = now + durationMs;
     nextEffects.sandstormTotalMs = durationMs;
     nextEffects.sandstormRows = 4;
@@ -470,8 +470,8 @@ export function executePvpPower(params: {
     return {
       effects: nextEffects,
       logText: {
-        ar: `🌪️ ${casterLabel.ar} أطلق عاصفة رملية تغطي نصفه لمدة 10 ثواني!`,
-        en: `🌪️ ${casterLabel.en} unleashed a 10s Sandstorm over their half!`,
+        ar: `🌪️ ${casterLabel.ar} أطلق عاصفة رملية تغطي نصفه لمدة 30 ثانية!`,
+        en: `🌪️ ${casterLabel.en} unleashed a 30s Sandstorm over their half!`,
       },
     };
   }

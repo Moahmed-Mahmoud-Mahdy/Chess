@@ -92,8 +92,8 @@ export const PVP_POWERS: Record<PvpPowerId, PvpPowerDefinition> = {
     id: 'desert',
     name: { ar: 'عاصفة الرمال', en: 'Sandstorm Veil' },
     shortDesc: {
-      ar: 'تغطي نصك من الرقعة بالرمل 10 ثواني تخفي قطعك وحركاتك عن خصمك!',
-      en: 'Blanket your half of the board in sand for 10s, hiding your pieces!',
+      ar: 'تغطي نصك من الرقعة بالرمل 30 ثانية تخفي قطعك وحركاتك عن خصمك!',
+      en: 'Blanket your half of the board in sand for 30s, hiding your pieces!',
     },
     targetingHint: {
       ar: 'تنطلق فوراً على نصفك من الرقعة',
