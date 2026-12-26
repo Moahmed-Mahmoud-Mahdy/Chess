@@ -3,6 +3,7 @@ import type {
   ActiveCheatEffects,
   AnimatedMoveFx,
   LocalizedText,
+  PhantomClone,
   PvpPowerId,
 } from '../types/game';
 import {
@@ -13,7 +14,8 @@ import {
 } from './bossCheats';
 
 /**
- * Valid enemy non-King pieces that can be frozen by Targeted Freeze.
+ * Valid enemy non-King pieces (including enemy PvP mirages so mirages stay indistinguishable!)
+ * that can be frozen by Targeted Freeze.
  */
 export function getValidFreezeTargets(
   chess: Chess,
@@ -22,13 +24,27 @@ export function getValidFreezeTargets(
 ): Square[] {
   const alreadyFrozen = new Set(effects.frozenPieces.map((f) => f.square));
   const targets: Square[] = [];
+  const seen = new Set<Square>();
   const board = chess.board();
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const cell = board[r][c];
       if (cell && cell.color === opponentColor && cell.type !== 'k' && !alreadyFrozen.has(cell.square)) {
         targets.push(cell.square);
+        seen.add(cell.square);
       }
+    }
+  }
+  for (const clone of effects.phantomClones) {
+    if (
+      clone.isPvp &&
+      clone.color === opponentColor &&
+      !alreadyFrozen.has(clone.square) &&
+      !seen.has(clone.square) &&
+      !chess.get(clone.square)
+    ) {
+      targets.push(clone.square);
+      seen.add(clone.square);
     }
   }
   return targets;
@@ -36,13 +52,22 @@ export function getValidFreezeTargets(
 
 /**
  * Valid nearby empty squares (Chebyshev distance 1..2) to which an opponent piece
- * can be safely slid by Captain Abyss's balanced Tidal Slide power.
+ * (or enemy PvP mirage!) can be safely slid by Captain Abyss's balanced Tidal Slide power.
  */
-export function getValidSlideDestinations(chess: Chess, sourceSquare: Square): Square[] {
-  const piece = chess.get(sourceSquare);
-  if (!piece || piece.type === 'k') return [];
+export function getValidSlideDestinations(
+  chess: Chess,
+  sourceSquare: Square,
+  effects?: ActiveCheatEffects,
+): Square[] {
+  const realPiece = chess.get(sourceSquare);
+  const mirageClone = !realPiece
+    ? effects?.phantomClones.find((c) => c.square === sourceSquare && c.isPvp)
+    : undefined;
+  const pieceType = realPiece?.type ?? mirageClone?.piece;
+  if (!pieceType || pieceType === 'k') return [];
 
   const { r: sr, c: sc } = squareToCoords(sourceSquare);
+  const cloneOccupied = new Set((effects?.phantomClones ?? []).map((c) => c.square));
   const destinations: Square[] = [];
 
   for (let dr = -2; dr <= 2; dr++) {
@@ -52,16 +77,20 @@ export function getValidSlideDestinations(chess: Chess, sourceSquare: Square): S
       const nc = sc + dc;
       if (nr < 0 || nr > 7 || nc < 0 || nc > 7) continue;
       // Pawns cannot be slid onto rank 1 or rank 8
-      if (piece.type === 'p' && (nr === 0 || nr === 7)) continue;
+      if (pieceType === 'p' && (nr === 0 || nr === 7)) continue;
 
       const destSq = coordsToSquare(nr, nc);
       if (chess.get(destSq)) continue; // must be empty
 
-      const candidateFen = buildSafeMutatedFen(chess, (grid) => {
-        grid[nr][nc] = grid[sr][sc];
-        grid[sr][sc] = null;
-      });
-      if (candidateFen) {
+      if (realPiece) {
+        const candidateFen = buildSafeMutatedFen(chess, (grid) => {
+          grid[nr][nc] = grid[sr][sc];
+          grid[sr][sc] = null;
+        });
+        if (candidateFen) {
+          destinations.push(destSq);
+        }
+      } else if (!cloneOccupied.has(destSq)) {
         destinations.push(destSq);
       }
     }
@@ -71,17 +100,38 @@ export function getValidSlideDestinations(chess: Chess, sourceSquare: Square): S
 }
 
 /**
- * Valid opponent non-King pieces that have at least one legal Tidal Slide destination.
+ * Valid opponent non-King pieces (including enemy PvP mirages!) that have at least one legal Tidal Slide destination.
  */
-export function getValidSlideSources(chess: Chess, opponentColor: Color): Square[] {
+export function getValidSlideSources(
+  chess: Chess,
+  opponentColor: Color,
+  effects?: ActiveCheatEffects,
+): Square[] {
   const sources: Square[] = [];
+  const seen = new Set<Square>();
   const board = chess.board();
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const cell = board[r][c];
       if (cell && cell.color === opponentColor && cell.type !== 'k') {
-        if (getValidSlideDestinations(chess, cell.square).length > 0) {
+        if (getValidSlideDestinations(chess, cell.square, effects).length > 0) {
           sources.push(cell.square);
+          seen.add(cell.square);
+        }
+      }
+    }
+  }
+  if (effects) {
+    for (const clone of effects.phantomClones) {
+      if (
+        clone.isPvp &&
+        clone.color === opponentColor &&
+        !seen.has(clone.square) &&
+        !chess.get(clone.square)
+      ) {
+        if (getValidSlideDestinations(chess, clone.square, effects).length > 0) {
+          sources.push(clone.square);
+          seen.add(clone.square);
         }
       }
     }
@@ -181,6 +231,7 @@ export function getValidEmptyTargetSquares(
   now: number,
   alreadySelected: Square[],
   trapOwner?: Color,
+  excludeFirstLastRank = false,
 ): Square[] {
   const lavaSet = new Set(effects.lavaTiles.filter((l) => l.expiresAt > now).map((l) => l.square));
   const cloneSet = new Set(effects.phantomClones.map((c) => c.square));
@@ -194,12 +245,182 @@ export function getValidEmptyTargetSquares(
   const board = chess.board();
 
   for (let r = 0; r < 8; r++) {
+    if (excludeFirstLastRank && (r === 0 || r === 7)) continue;
     for (let c = 0; c < 8; c++) {
       if (board[r][c]) continue;
       const sq = coordsToSquare(r, c);
       if (!lavaSet.has(sq) && !cloneSet.has(sq) && !ownTrapSet.has(sq) && !pickedSet.has(sq)) {
         res.push(sq);
       }
+    }
+  }
+  return res;
+}
+
+/**
+ * Valid own non-King real pieces that can be clicked during Plant Mirage targeting
+ * to immediately copy their piece type for cloning.
+ */
+export function getClonableOwnPieceSquares(chess: Chess, ownerColor: Color): Square[] {
+  const res: Square[] = [];
+  const board = chess.board();
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = board[r][c];
+      if (cell && cell.color === ownerColor && cell.type !== 'k') {
+        res.push(cell.square);
+      }
+    }
+  }
+  return res;
+}
+
+/**
+ * Safely flip turn in FEN for a Mirage Bluff Move (only allowed when mover is NOT in check
+ * and the opponent still has at least one legal response so it cannot force instant stalemate).
+ */
+export function buildTurnFlipFen(chess: Chess): string | null {
+  if (chess.isGameOver() || chess.inCheck()) return null;
+  const parts = chess.fen().split(' ');
+  const curTurn = parts[1] as Color;
+  const nextTurn: Color = curTurn === 'w' ? 'b' : 'w';
+  parts[1] = nextTurn;
+  parts[3] = '-'; // clear en passant
+  parts[4] = String((parseInt(parts[4], 10) || 0) + 1);
+  if (curTurn === 'b') {
+    parts[5] = String((parseInt(parts[5], 10) || 1) + 1);
+  }
+  const candidate = parts.join(' ');
+  try {
+    const test = new Chess(candidate);
+    if (test.moves().length === 0) return null;
+    return candidate;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Legal empty destination squares a player's own Mirage piece can bluff-move to,
+ * strictly following that piece type's authentic chess movement pattern (cannot capture
+ * real pieces or jump through pieces unless Knight).
+ */
+export function getMirageLegalTargets(
+  chess: Chess,
+  clone: PhantomClone,
+  effects: ActiveCheatEffects,
+  now: number,
+): Square[] {
+  // Cannot play a mirage bluff move while your own King is in check, or if turn cannot safely flip
+  if (chess.turn() !== clone.color || chess.inCheck()) return [];
+  if (!buildTurnFlipFen(chess)) return [];
+
+  // Frozen mirages cannot move until thawed
+  const isFrozen = effects.frozenPieces.some(
+    (f) => f.square === clone.square && (f.ownerColor ?? 'w') === clone.color,
+  );
+  if (isFrozen) return [];
+
+  const activeLava = new Set(
+    effects.lavaTiles
+      .filter((l) => l.expiresAt > now && (l.blockedColor ?? 'w') === clone.color)
+      .map((l) => l.square),
+  );
+  const cloneOccupied = new Set(effects.phantomClones.map((c) => c.square));
+  const { r: sr, c: sc } = squareToCoords(clone.square);
+  const targets: Square[] = [];
+
+  const isOccupied = (r: number, c: number): boolean => {
+    const sq = coordsToSquare(r, c);
+    return Boolean(chess.get(sq)) || cloneOccupied.has(sq);
+  };
+
+  const canLand = (r: number, c: number): boolean => {
+    if (r < 0 || r > 7 || c < 0 || c > 7) return false;
+    const sq = coordsToSquare(r, c);
+    if (chess.get(sq) || cloneOccupied.has(sq) || activeLava.has(sq)) return false;
+    return true;
+  };
+
+  if (clone.piece === 'n') {
+    const jumps = [
+      [-2, -1], [-2, 1], [-1, -2], [-1, 2],
+      [1, -2], [1, 2], [2, -1], [2, 1],
+    ];
+    for (const [dr, dc] of jumps) {
+      if (canLand(sr + dr, sc + dc)) {
+        targets.push(coordsToSquare(sr + dr, sc + dc));
+      }
+    }
+    return targets;
+  }
+
+  if (clone.piece === 'p') {
+    const dir = clone.color === 'w' ? -1 : 1; // white moves toward r=0 (rank 8), black toward r=7 (rank 1)
+    const startRow = clone.color === 'w' ? 6 : 1;
+    const oneStepR = sr + dir;
+    if (oneStepR >= 0 && oneStepR <= 7 && !isOccupied(oneStepR, sc)) {
+      if (canLand(oneStepR, sc)) {
+        targets.push(coordsToSquare(oneStepR, sc));
+      }
+      const twoStepR = sr + dir * 2;
+      if (sr === startRow && twoStepR >= 0 && twoStepR <= 7 && canLand(twoStepR, sc)) {
+        targets.push(coordsToSquare(twoStepR, sc));
+      }
+    }
+    return targets;
+  }
+
+  const dirs: Array<[number, number]> = [];
+  if (clone.piece === 'r' || clone.piece === 'q') {
+    dirs.push([-1, 0], [1, 0], [0, -1], [0, 1]);
+  }
+  if (clone.piece === 'b' || clone.piece === 'q') {
+    dirs.push([-1, -1], [-1, 1], [1, -1], [1, 1]);
+  }
+
+  for (const [dr, dc] of dirs) {
+    let nr = sr + dr;
+    let nc = sc + dc;
+    while (nr >= 0 && nr <= 7 && nc >= 0 && nc <= 7) {
+      const sq = coordsToSquare(nr, nc);
+      if (chess.get(sq) || cloneOccupied.has(sq)) break; // blocked like a real sliding piece
+      if (!activeLava.has(sq)) {
+        targets.push(sq);
+      }
+      nr += dr;
+      nc += dc;
+    }
+  }
+
+  return targets;
+}
+
+/**
+ * Diagonal enemy mirage squares that a selected real Pawn should display a capture ring on,
+ * keeping enemy mirages 100% indistinguishable from real enemy pieces!
+ */
+export function getEnemyMiragePawnCaptureTargets(
+  chess: Chess,
+  pawnSquare: Square,
+  effects: ActiveCheatEffects,
+): Square[] {
+  const piece = chess.get(pawnSquare);
+  if (!piece || piece.type !== 'p' || piece.color !== chess.turn()) return [];
+  const { r, c } = squareToCoords(pawnSquare);
+  const nr = r + (piece.color === 'w' ? -1 : 1);
+  if (nr < 0 || nr > 7) return [];
+
+  const res: Square[] = [];
+  for (const dc of [-1, 1]) {
+    const nc = c + dc;
+    if (nc < 0 || nc > 7) continue;
+    const sq = coordsToSquare(nr, nc);
+    if (
+      !chess.get(sq) &&
+      effects.phantomClones.some((cl) => cl.square === sq && cl.color !== piece.color)
+    ) {
+      res.push(sq);
     }
   }
   return res;
@@ -291,6 +512,7 @@ export function executePvpPower(params: {
   sourceSquare?: Square;
   targetSquares: Square[];
   miragePiece?: PieceSymbol;
+  miragePieces?: PieceSymbol[];
   rewindTargetFen: string | null;
   now: number;
 }): PvpPowerExecutionResult {
@@ -302,6 +524,7 @@ export function executePvpPower(params: {
     sourceSquare,
     targetSquares,
     miragePiece = 'q',
+    miragePieces,
     rewindTargetFen,
     now,
   } = params;
@@ -318,7 +541,7 @@ export function executePvpPower(params: {
     hiddenTraps: [...prevEffects.hiddenTraps],
   };
 
-  // 1. WATER: Tidal Slide (pushes chosen opponent piece to chosen nearby empty square!)
+  // 1. WATER: Tidal Slide (pushes chosen opponent piece — or enemy mirage! — to chosen nearby empty square!)
   if (powerId === 'water' && sourceSquare && targetSquares[0]) {
     const destSq = targetSquares[0];
     const movingPiece = chess.get(sourceSquare);
@@ -359,6 +582,41 @@ export function executePvpPower(params: {
           },
         };
       }
+    } else if (!movingPiece) {
+      // Seamlessly slide an enemy PvP mirage too so the opponent cannot detect it via Tidal Slide!
+      const cloneIdx = nextEffects.phantomClones.findIndex(
+        (c) => c.square === sourceSquare && c.color === opp && c.isPvp,
+      );
+      if (cloneIdx !== -1 && !chess.get(destSq)) {
+        const clone = nextEffects.phantomClones[cloneIdx];
+        nextEffects.phantomClones = nextEffects.phantomClones
+          .filter((c) => c.square !== destSq)
+          .map((c) => (c.square === sourceSquare ? { ...c, square: destSq } : c));
+        nextEffects.frozenPieces = nextEffects.frozenPieces.map((fp) =>
+          fp.square === sourceSquare ? { ...fp, square: destSq } : fp,
+        );
+        nextEffects.lastBurst = {
+          id: now,
+          kind: 'water_slide',
+          squares: [sourceSquare, destSq],
+          timestamp: now,
+        };
+        return {
+          effects: nextEffects,
+          animatedSlide: {
+            id: now,
+            from: sourceSquare,
+            to: destSq,
+            color: clone.color,
+            piece: clone.piece,
+            skipSlide: false,
+          },
+          logText: {
+            ar: `🌊 ${casterLabel.ar} زحلق ${PIECE_NAMES[clone.piece].ar} بالموجة من ${sourceSquare} إلى ${destSq}!`,
+            en: `🌊 ${casterLabel.en} slid ${PIECE_NAMES[clone.piece].en} from ${sourceSquare} to ${destSq}!`,
+          },
+        };
+      }
     }
     return {
       effects: nextEffects,
@@ -366,11 +624,19 @@ export function executePvpPower(params: {
     };
   }
 
-  // 2. ICE: Targeted Deep Freeze (2 opponent turns)
+  // 2. ICE: Targeted Deep Freeze (2 opponent turns — works seamlessly on real pieces & enemy PvP mirages!)
   if (powerId === 'ice' && targetSquares[0]) {
     const sq = targetSquares[0];
     const targetPiece = chess.get(sq);
-    if (targetPiece && targetPiece.color === opp && targetPiece.type !== 'k') {
+    const targetClone = !targetPiece
+      ? nextEffects.phantomClones.find((c) => c.square === sq && c.color === opp && c.isPvp)
+      : undefined;
+    const targetType =
+      targetPiece && targetPiece.color === opp && targetPiece.type !== 'k'
+        ? targetPiece.type
+        : targetClone?.piece;
+
+    if (targetType) {
       nextEffects.frozenPieces = nextEffects.frozenPieces.filter((f) => f.square !== sq);
       nextEffects.frozenPieces.push({ square: sq, turnsLeft: 2, ownerColor: opp });
       nextEffects.lastBurst = {
@@ -382,33 +648,37 @@ export function executePvpPower(params: {
       return {
         effects: nextEffects,
         logText: {
-          ar: `❄️ ${casterLabel.ar} جمّد ${PIECE_NAMES[targetPiece.type].ar} على ${sq} لمدة دورين!`,
-          en: `❄️ ${casterLabel.en} froze ${PIECE_NAMES[targetPiece.type].en} on ${sq} for 2 turns!`,
+          ar: `❄️ ${casterLabel.ar} جمّد ${PIECE_NAMES[targetType].ar} على ${sq} لمدة دورين!`,
+          en: `❄️ ${casterLabel.en} froze ${PIECE_NAMES[targetType].en} on ${sq} for 2 turns!`,
         },
       };
     }
   }
 
-  // 3. SHADOW: Plant Targeted Mirage Decoys
+  // 3. SHADOW: Plant Targeted Mirage Decoys (100% indistinguishable to opponent, per-square piece choice, movable!)
   if (powerId === 'shadow' && targetSquares.length > 0) {
     const planted: Square[] = [];
-    for (const sq of targetSquares.slice(0, 2)) {
-      if (!chess.get(sq)) {
+    targetSquares.slice(0, 2).forEach((sq, idx) => {
+      const pieceType = miragePieces?.[idx] ?? miragePiece;
+      const rank = parseInt(sq[1], 10);
+      if (!chess.get(sq) && !(pieceType === 'p' && (rank === 1 || rank === 8))) {
         nextEffects.phantomClones = nextEffects.phantomClones.filter((c) => c.square !== sq);
         nextEffects.phantomClones.push({
           square: sq,
-          piece: miragePiece,
+          piece: pieceType,
           color: caster,
-          shimmerOpacity: 0.96,
+          shimmerOpacity: 1,
+          isPvp: true,
         });
         planted.push(sq);
       }
-    }
+    });
     nextEffects.lastBurst = {
       id: now,
       kind: 'shadow_mirage',
       squares: planted,
       timestamp: now,
+      ownerColor: caster,
     };
     return {
       effects: nextEffects,

@@ -43,6 +43,7 @@ import type {
   OnlineLobbyState,
   OnlinePacket,
   OnlineRole,
+  PhantomClone,
   PowerTargetingState,
   ProgressMap,
   PvpPowerId,
@@ -59,9 +60,14 @@ import {
   executeBossCheat,
   forceBlackTurnFen,
   getFilteredLegalMoves,
+  PIECE_NAMES,
 } from './engine/bossCheats';
 import {
+  buildTurnFlipFen,
   executePvpPower,
+  getClonableOwnPieceSquares,
+  getEnemyMiragePawnCaptureTargets,
+  getMirageLegalTargets,
   getPvpFilteredLegalMoves,
   getValidEmptyTargetSquares,
   getValidFreezeTargets,
@@ -92,6 +98,7 @@ interface RewindSnapshot {
   fen: string;
   moves: MoveRecord[];
   lastMove: { from: Square; to: Square } | null;
+  phantomClones?: PhantomClone[];
 }
 
 export function App() {
@@ -1014,11 +1021,14 @@ export function App() {
           fen: chess.fen(),
           moves: [...movesRef.current],
           lastMove,
+          phantomClones: [...effectsRef.current.phantomClones],
         };
       }
 
-      // Check if player moved onto a Phantom Mirage decoy or Enemy Hidden Trap!
-      const hitDecoy = effectsRef.current.phantomClones.find((c) => c.square === to);
+      // Check if player moved onto an enemy Phantom Mirage decoy or Enemy Hidden Trap!
+      const hitEnemyDecoy = effectsRef.current.phantomClones.find(
+        (c) => c.square === to && c.color !== curTurn,
+      );
       const hitTrap = (effectsRef.current.hiddenTraps ?? []).find(
         (tr) => tr.square === to && tr.ownerColor !== curTurn,
       );
@@ -1094,6 +1104,7 @@ export function App() {
       // Update active cheat effects on mover's turn (thaw countdown, Aegis Shield carry/expiry, Hidden Trap)
       let nextEffects: ActiveCheatEffects = {
         ...effectsRef.current,
+        phantomClones: effectsRef.current.phantomClones.filter((c) => c.square !== to),
         shieldedPieces: [...(effectsRef.current.shieldedPieces ?? [])],
         hiddenTraps: [...(effectsRef.current.hiddenTraps ?? [])],
       };
@@ -1168,7 +1179,7 @@ export function App() {
             accentColor: '#f43f5e',
           },
         ]);
-      } else if (hitDecoy) {
+      } else if (hitEnemyDecoy) {
         nextEffects.phantomClones = nextEffects.phantomClones.filter((c) => c.square !== to);
         nextEffects.lastBurst = {
           id: curTs,
@@ -1233,6 +1244,132 @@ export function App() {
     [checkChessGameOver, lastMove, preventSoftLock, showToast, triggerBossMove],
   );
 
+  // Execute a Mirage Bluff Move in Online PvP (100% indistinguishable from a real move to opponent!)
+  const commitMirageMove = useCallback(
+    (from: Square, to: Square, viaDrag = false) => {
+      if (modeRef.current !== 'online') return;
+      const chess = chessRef.current;
+      const curTurn = chess.turn();
+      const curTs = Date.now();
+
+      const clone = effectsRef.current.phantomClones.find(
+        (c) => c.square === from && c.color === curTurn && c.isPvp,
+      );
+      if (!clone) {
+        soundEngine.playIllegal();
+        return;
+      }
+
+      const validTargets = getMirageLegalTargets(chess, clone, effectsRef.current, curTs);
+      if (!validTargets.includes(to)) {
+        soundEngine.playIllegal();
+        setSelectedSquare(null);
+        return;
+      }
+
+      const flippedFen = buildTurnFlipFen(chess);
+      if (!flippedFen) {
+        soundEngine.playIllegal();
+        setSelectedSquare(null);
+        return;
+      }
+
+      onlineRewindRef.current[curTurn] = {
+        fen: chess.fen(),
+        moves: [...movesRef.current],
+        lastMove,
+        phantomClones: [...effectsRef.current.phantomClones],
+      };
+
+      try {
+        chess.load(flippedFen);
+      } catch {
+        soundEngine.playIllegal();
+        return;
+      }
+
+      if (!hasFirstMoveRef.current) {
+        hasFirstMoveRef.current = true;
+        setHasFirstMovePlayed(true);
+        matchStartTimeRef.current = curTs;
+      }
+
+      const promoted = clone.piece === 'p' && (to[1] === '8' || to[1] === '1');
+      const nextPiece: PieceSymbol = promoted ? 'q' : clone.piece;
+      const bluffSan =
+        clone.piece === 'p' ? (promoted ? `${to}=Q` : to) : `${clone.piece.toUpperCase()}${to}`;
+
+      const moveNumber = Math.ceil((movesRef.current.length + 1) / 2);
+      const rec: MoveRecord = {
+        ply: movesRef.current.length + 1,
+        moveNumber,
+        color: curTurn,
+        san: bluffSan,
+        from,
+        to,
+        fenAfter: chess.fen(),
+      };
+      const nextMoves = [...movesRef.current, rec];
+      movesRef.current = nextMoves;
+      setMoves(nextMoves);
+      setLastMove({ from, to });
+
+      setAnimatedMove({
+        id: curTs,
+        from,
+        to,
+        color: curTurn,
+        piece: nextPiece,
+        skipSlide: viaDrag,
+      });
+
+      setSelectedSquare(null);
+      setPendingPromotion(null);
+      setPowerTargeting(null);
+      setUsedPowerThisTurn(false);
+
+      let nextEffects: ActiveCheatEffects = {
+        ...effectsRef.current,
+        phantomClones: effectsRef.current.phantomClones.map((c) =>
+          c.square === from && c.color === curTurn
+            ? { ...c, square: to, piece: nextPiece }
+            : c,
+        ),
+        shieldedPieces: [...(effectsRef.current.shieldedPieces ?? [])],
+        hiddenTraps: [...(effectsRef.current.hiddenTraps ?? [])],
+      };
+      if (nextEffects.frozenPieces.length > 0) {
+        nextEffects.frozenPieces = nextEffects.frozenPieces
+          .map((fp) =>
+            (fp.ownerColor ?? 'w') === curTurn ? { ...fp, turnsLeft: fp.turnsLeft - 1 } : fp,
+          )
+          .filter((fp) => fp.turnsLeft > 0);
+      }
+      if (nextEffects.shieldedPieces.length > 0) {
+        nextEffects.shieldedPieces = nextEffects.shieldedPieces
+          .map((sp) =>
+            sp.ownerColor !== curTurn ? { ...sp, turnsLeft: sp.turnsLeft - 1 } : sp,
+          )
+          .filter((sp) => sp.turnsLeft > 0);
+      }
+
+      soundEngine.playMove();
+      nextEffects = preventSoftLock(chess, nextEffects, curTs);
+      effectsRef.current = nextEffects;
+      setEffects(nextEffects);
+      setFen(chess.fen());
+
+      transportRef.current?.send({
+        type: 'MIRAGE_MOVE',
+        from,
+        to,
+        whiteClock: whiteClockRef.current,
+        blackClock: blackClockRef.current,
+      });
+    },
+    [lastMove, preventSoftLock],
+  );
+
   // ==================== ONLINE MULTIPLAYER & PVP POWERS ====================
 
   const launchOnlineMatch = useCallback((lobby: OnlineLobbyState, role: OnlineRole) => {
@@ -1287,6 +1424,7 @@ export function App() {
       targetSquares: Square[],
       miragePiece: PieceSymbol | undefined,
       broadcast: boolean,
+      miragePieces?: PieceSymbol[],
     ) => {
       const chess = chessRef.current;
       const curTs = Date.now();
@@ -1300,6 +1438,7 @@ export function App() {
         sourceSquare,
         targetSquares,
         miragePiece,
+        miragePieces,
         rewindTargetFen: rewindSnap?.fen ?? null,
         now: curTs,
       });
@@ -1342,6 +1481,9 @@ export function App() {
             movesRef.current = rewindSnap.moves;
             setMoves(rewindSnap.moves);
             setLastMove(rewindSnap.lastMove);
+            if (rewindSnap.phantomClones) {
+              res.effects.phantomClones = [...rewindSnap.phantomClones];
+            }
             onlineRewindRef.current[caster] = null;
           }
           setFen(chess.fen());
@@ -1403,6 +1545,7 @@ export function App() {
           sourceSquare,
           targetSquares,
           miragePiece,
+          miragePieces,
           whiteClock: nextWClock,
           blackClock: nextBClock,
         });
@@ -1423,9 +1566,12 @@ export function App() {
         fen: chess.fen(),
         moves: [...movesRef.current],
         lastMove,
+        phantomClones: [...effectsRef.current.phantomClones],
       };
 
-      const hitDecoy = effectsRef.current.phantomClones.find((c) => c.square === to);
+      const hitEnemyDecoy = effectsRef.current.phantomClones.find(
+        (c) => c.square === to && c.color !== curTurn,
+      );
       const hitTrap = (effectsRef.current.hiddenTraps ?? []).find(
         (tr) => tr.square === to && tr.ownerColor !== curTurn,
       );
@@ -1489,6 +1635,7 @@ export function App() {
 
       let nextEffects: ActiveCheatEffects = {
         ...effectsRef.current,
+        phantomClones: effectsRef.current.phantomClones.filter((c) => c.square !== to),
         shieldedPieces: [...(effectsRef.current.shieldedPieces ?? [])],
         hiddenTraps: [...(effectsRef.current.hiddenTraps ?? [])],
       };
@@ -1551,7 +1698,7 @@ export function App() {
             accentColor: '#f43f5e',
           },
         ]);
-      } else if (hitDecoy) {
+      } else if (hitEnemyDecoy) {
         nextEffects.phantomClones = nextEffects.phantomClones.filter((c) => c.square !== to);
         nextEffects.lastBurst = {
           id: curTs,
@@ -1579,6 +1726,124 @@ export function App() {
       checkChessGameOver(chess);
     },
     [checkChessGameOver, lastMove, preventSoftLock, showToast],
+  );
+
+  const applyRemoteMirageMove = useCallback(
+    (from: Square, to: Square, wClock: number, bClock: number) => {
+      const chess = chessRef.current;
+      const curTurn = chess.turn();
+      const curTs = Date.now();
+
+      const clone = effectsRef.current.phantomClones.find(
+        (c) => c.square === from && c.color === curTurn,
+      );
+      if (!clone) return;
+
+      const flippedFen = buildTurnFlipFen(chess);
+      if (!flippedFen) return;
+
+      onlineRewindRef.current[curTurn] = {
+        fen: chess.fen(),
+        moves: [...movesRef.current],
+        lastMove,
+        phantomClones: [...effectsRef.current.phantomClones],
+      };
+
+      try {
+        chess.load(flippedFen);
+      } catch {
+        return;
+      }
+
+      if (!hasFirstMoveRef.current) {
+        hasFirstMoveRef.current = true;
+        setHasFirstMovePlayed(true);
+      }
+
+      setWhiteClock(wClock);
+      setBlackClock(bClock);
+
+      const promoted = clone.piece === 'p' && (to[1] === '8' || to[1] === '1');
+      const nextPiece: PieceSymbol = promoted ? 'q' : clone.piece;
+      const bluffSan =
+        clone.piece === 'p' ? (promoted ? `${to}=Q` : to) : `${clone.piece.toUpperCase()}${to}`;
+
+      const moveNumber = Math.ceil((movesRef.current.length + 1) / 2);
+      const rec: MoveRecord = {
+        ply: movesRef.current.length + 1,
+        moveNumber,
+        color: curTurn,
+        san: bluffSan,
+        from,
+        to,
+        fenAfter: chess.fen(),
+      };
+      const nextMoves = [...movesRef.current, rec];
+      movesRef.current = nextMoves;
+      setMoves(nextMoves);
+      setLastMove({ from, to });
+
+      setAnimatedMove({
+        id: curTs,
+        from,
+        to,
+        color: curTurn,
+        piece: nextPiece,
+        skipSlide: false,
+      });
+
+      let nextEffects: ActiveCheatEffects = {
+        ...effectsRef.current,
+        phantomClones: effectsRef.current.phantomClones.map((c) =>
+          c.square === from && c.color === curTurn
+            ? { ...c, square: to, piece: nextPiece }
+            : c,
+        ),
+        shieldedPieces: [...(effectsRef.current.shieldedPieces ?? [])],
+        hiddenTraps: [...(effectsRef.current.hiddenTraps ?? [])],
+      };
+      if (nextEffects.frozenPieces.length > 0) {
+        nextEffects.frozenPieces = nextEffects.frozenPieces
+          .map((fp) =>
+            (fp.ownerColor ?? 'w') === curTurn ? { ...fp, turnsLeft: fp.turnsLeft - 1 } : fp,
+          )
+          .filter((fp) => fp.turnsLeft > 0);
+      }
+      if (nextEffects.shieldedPieces.length > 0) {
+        nextEffects.shieldedPieces = nextEffects.shieldedPieces
+          .map((sp) =>
+            sp.ownerColor !== curTurn ? { ...sp, turnsLeft: sp.turnsLeft - 1 } : sp,
+          )
+          .filter((sp) => sp.turnsLeft > 0);
+      }
+
+      // Identical audio & animation to a real move — zero giveaway!
+      soundEngine.playMove();
+      nextEffects = preventSoftLock(chess, nextEffects, curTs);
+      effectsRef.current = nextEffects;
+      setEffects(nextEffects);
+      setFen(chess.fen());
+    },
+    [lastMove, preventSoftLock],
+  );
+
+  const applyRemoteMiragePoof = useCallback(
+    (square: Square) => {
+      const curTs = Date.now();
+      const updated: ActiveCheatEffects = {
+        ...effectsRef.current,
+        phantomClones: effectsRef.current.phantomClones.filter((c) => c.square !== square),
+        lastBurst: { id: curTs, kind: 'illusion_poof', squares: [square], timestamp: curTs },
+      };
+      effectsRef.current = updated;
+      setEffects(updated);
+      soundEngine.playShadowMirage();
+      showToast(
+        { ar: 'انكشفت نسخة سراب على الرقعة!', en: 'A mirage decoy was revealed!' },
+        '#b57edc',
+      );
+    },
+    [showToast],
   );
 
   const handleIncomingPacket = useCallback(
@@ -1635,6 +1900,16 @@ export function App() {
         return;
       }
 
+      if (packet.type === 'MIRAGE_MOVE') {
+        applyRemoteMirageMove(packet.from, packet.to, packet.whiteClock, packet.blackClock);
+        return;
+      }
+
+      if (packet.type === 'MIRAGE_POOF') {
+        applyRemoteMiragePoof(packet.square);
+        return;
+      }
+
       if (packet.type === 'POWER_CAST') {
         setWhiteClock(packet.whiteClock);
         setBlackClock(packet.blackClock);
@@ -1645,6 +1920,7 @@ export function App() {
           packet.targetSquares,
           packet.miragePiece,
           false,
+          packet.miragePieces,
         );
         return;
       }
@@ -1680,7 +1956,15 @@ export function App() {
         }
       }
     },
-    [applyPvpPowerCast, applyRemoteOnlineMove, finishGame, lang, launchOnlineMatch],
+    [
+      applyPvpPowerCast,
+      applyRemoteMirageMove,
+      applyRemoteMiragePoof,
+      applyRemoteOnlineMove,
+      finishGame,
+      lang,
+      launchOnlineMatch,
+    ],
   );
 
   const handleIncomingPacketRef = useRef(handleIncomingPacket);
@@ -1928,7 +2212,11 @@ export function App() {
 
       // Manually-targeted powers
       if (powerId === 'water') {
-        const sources = getValidSlideSources(chess, myOnlineColorRef.current === 'w' ? 'b' : 'w');
+        const sources = getValidSlideSources(
+          chess,
+          myOnlineColorRef.current === 'w' ? 'b' : 'w',
+          effectsRef.current,
+        );
         if (sources.length === 0) {
           soundEngine.playIllegal();
           showToast({ ar: 'مفيش قطعة للخصم متاحة للزحلقة دلوقتي!', en: 'No enemy piece can be slid right now!' });
@@ -2023,13 +2311,14 @@ export function App() {
         return;
       }
 
-      // shadow (Plant Mirage)
+      // shadow (Plant Mirage — pick any piece type or click own piece to clone, per square!)
       setPowerTargeting({
         powerId: 'shadow',
         step: 'pick_piece_and_squares',
         selectedSquares: [],
         maxSquares: 2,
         miragePiece: 'q',
+        miragePieces: [],
       });
     },
     [applyPvpPowerCast, myPowerCharges, showToast, usedPowerThisTurn],
@@ -2050,10 +2339,10 @@ export function App() {
     }
     if (powerTargeting.powerId === 'water') {
       if (powerTargeting.step === 'pick_source') {
-        return getValidSlideSources(chess, opp);
+        return getValidSlideSources(chess, opp, effects);
       }
       if (powerTargeting.step === 'pick_dest' && powerTargeting.sourceSquare) {
-        return getValidSlideDestinations(chess, powerTargeting.sourceSquare);
+        return getValidSlideDestinations(chess, powerTargeting.sourceSquare, effects);
       }
       return [];
     }
@@ -2072,8 +2361,27 @@ export function App() {
       now,
       powerTargeting.selectedSquares,
       powerTargeting.powerId === 'trap' ? myOnlineColor : undefined,
+      powerTargeting.powerId === 'shadow' && powerTargeting.miragePiece === 'p',
     );
   }, [effects, fen, mode, myOnlineColor, now, powerTargeting]);
+
+  const powerCloneableSquares = useMemo((): Square[] => {
+    void fen;
+    if (!powerTargeting || mode !== 'online' || powerTargeting.powerId !== 'shadow') return [];
+    return getClonableOwnPieceSquares(chessRef.current, myOnlineColor);
+  }, [fen, mode, myOnlineColor, powerTargeting]);
+
+  const powerPickedMirages = useMemo(
+    (): Array<{ square: Square; piece: PieceSymbol; color: Color }> => {
+      if (!powerTargeting || mode !== 'online' || powerTargeting.powerId !== 'shadow') return [];
+      return powerTargeting.selectedSquares.map((sq, idx) => ({
+        square: sq,
+        piece: powerTargeting.miragePieces?.[idx] ?? powerTargeting.miragePiece,
+        color: myOnlineColor,
+      }));
+    },
+    [mode, myOnlineColor, powerTargeting],
+  );
 
   const handleBoardPowerTargetClick = useCallback(
     (sq: Square) => {
@@ -2132,11 +2440,30 @@ export function App() {
         }
       }
 
-      // 3. Multi-square powers (Volcano 3 tiles / Shadow Mirage 2 tiles)
-      if (powerTargeting.selectedSquares.includes(sq)) {
+      // 3. Multi-square powers (Volcano 3 tiles / Shadow Mirage 2 tiles / Hidden Trap 2 tiles)
+      if (powerTargeting.powerId === 'shadow') {
+        // Clicking one of your own real non-King pieces copies its piece type immediately for cloning!
+        const clickedOwn = chessRef.current.get(sq);
+        if (clickedOwn && clickedOwn.color === myOnlineColor && clickedOwn.type !== 'k') {
+          soundEngine.playMove();
+          setPowerTargeting({ ...powerTargeting, miragePiece: clickedOwn.type });
+          showToast(
+            {
+              ar: `🔮 تم اختيار ${PIECE_NAMES[clickedOwn.type].ar} للاستنساخ — اضغط على مربع فاضي!`,
+              en: `🔮 Cloned ${PIECE_NAMES[clickedOwn.type].en} — click an empty square to place!`,
+            },
+            '#b57edc',
+          );
+          return;
+        }
+      }
+
+      const existingIdx = powerTargeting.selectedSquares.indexOf(sq);
+      if (existingIdx !== -1) {
         setPowerTargeting({
           ...powerTargeting,
-          selectedSquares: powerTargeting.selectedSquares.filter((s) => s !== sq),
+          selectedSquares: powerTargeting.selectedSquares.filter((_, i) => i !== existingIdx),
+          miragePieces: powerTargeting.miragePieces?.filter((_, i) => i !== existingIdx),
         });
         return;
       }
@@ -2145,6 +2472,10 @@ export function App() {
         return;
       }
       const nextPicked = [...powerTargeting.selectedSquares, sq];
+      const nextMiragePieces =
+        powerTargeting.powerId === 'shadow'
+          ? [...(powerTargeting.miragePieces ?? []), powerTargeting.miragePiece]
+          : undefined;
       if (nextPicked.length >= powerTargeting.maxSquares) {
         applyPvpPowerCast(
           myOnlineColor,
@@ -2153,13 +2484,18 @@ export function App() {
           nextPicked,
           powerTargeting.miragePiece,
           true,
+          nextMiragePieces,
         );
       } else {
         soundEngine.playMove();
-        setPowerTargeting({ ...powerTargeting, selectedSquares: nextPicked });
+        setPowerTargeting({
+          ...powerTargeting,
+          selectedSquares: nextPicked,
+          miragePieces: nextMiragePieces,
+        });
       }
     },
-    [applyPvpPowerCast, myOnlineColor, powerTargeting, powerValidTargets],
+    [applyPvpPowerCast, myOnlineColor, powerTargeting, powerValidTargets, showToast],
   );
 
   const handleConfirmMultiTarget = useCallback(() => {
@@ -2171,6 +2507,7 @@ export function App() {
       powerTargeting.selectedSquares,
       powerTargeting.miragePiece,
       true,
+      powerTargeting.miragePieces,
     );
   }, [applyPvpPowerCast, myOnlineColor, powerTargeting]);
 
@@ -2185,6 +2522,31 @@ export function App() {
       ? getPvpFilteredLegalMoves(chess, effects, now, selectedSquare).moves
       : getFilteredLegalMoves(chess, effects, now, selectedSquare).moves;
   }, [selectedSquare, matchLive, gameOver, powerTargeting, fen, mode, myOnlineColor, effects, now]);
+
+  // Legal bluff moves when the player selects one of their own PvP Mirage pieces!
+  const mirageLegalTargets = useMemo((): Square[] => {
+    void fen;
+    if (!selectedSquare || !matchLive || gameOver || powerTargeting || mode !== 'online') return [];
+    const chess = chessRef.current;
+    if (chess.turn() !== myOnlineColor) return [];
+    if (chess.get(selectedSquare)) return [];
+    const ownMirage = effects.phantomClones.find(
+      (c) => c.square === selectedSquare && c.color === myOnlineColor && c.isPvp,
+    );
+    if (!ownMirage) return [];
+    return getMirageLegalTargets(chess, ownMirage, effects, now);
+  }, [selectedSquare, matchLive, gameOver, powerTargeting, mode, fen, myOnlineColor, effects, now]);
+
+  // Authentic diagonal capture rings when a real Pawn can attack an enemy mirage!
+  const miragePawnCaptureTargets = useMemo((): Square[] => {
+    void fen;
+    if (!selectedSquare || !matchLive || gameOver || powerTargeting) return [];
+    if (mode !== 'boss' && mode !== 'online') return [];
+    const chess = chessRef.current;
+    if (mode === 'boss' && chess.turn() !== 'w') return [];
+    if (mode === 'online' && chess.turn() !== myOnlineColor) return [];
+    return getEnemyMiragePawnCaptureTargets(chess, selectedSquare, effects);
+  }, [selectedSquare, matchLive, gameOver, powerTargeting, mode, fen, myOnlineColor, effects]);
 
   const handleSelectSquare = useCallback(
     (sq: Square) => {
@@ -2212,6 +2574,9 @@ export function App() {
             effectsRef.current = updated;
             setEffects(updated);
             soundEngine.playShadowMirage();
+            if (mode === 'online') {
+              transportRef.current?.send({ type: 'MIRAGE_POOF', square: sq });
+            }
             showToast(
               { ar: 'خدعة سراب! البيدق كشف النسخة الوهمية وتلاشت!', en: 'Mirage exposed! Your pawn poked straight through smoke!' },
               '#b57edc',
@@ -2268,6 +2633,34 @@ export function App() {
           return;
         }
         setSelectedSquare((prev) => (prev === sq ? null : sq));
+      } else if (
+        mode === 'online' &&
+        !piece &&
+        effects.phantomClones.some((c) => c.square === sq && c.color === turn && c.isPvp)
+      ) {
+        // Selecting one of your own movable PvP Mirage pieces!
+        if (effects.frozenPieces.some((f) => f.square === sq && (f.ownerColor ?? 'w') === turn)) {
+          soundEngine.playIllegal();
+          showToast(
+            { ar: 'القطعة دي متجمدة بالجليد!', en: 'This piece is frozen in ice!' },
+            '#69b8f5',
+          );
+          setSelectedSquare(null);
+          return;
+        }
+        if (chess.inCheck()) {
+          soundEngine.playIllegal();
+          showToast(
+            {
+              ar: 'ملكك في كش! لازم تحمي الملك بنقلة حقيقية الأول.',
+              en: 'Your King is in check! Resolve check with a real move first.',
+            },
+            '#e85d2a',
+          );
+          setSelectedSquare(null);
+          return;
+        }
+        setSelectedSquare((prev) => (prev === sq ? null : sq));
       } else {
         setSelectedSquare(null);
       }
@@ -2313,6 +2706,29 @@ export function App() {
         return;
       }
 
+      // Check if moving one of your own PvP Mirage pieces (Bluff Move!)
+      if (mode === 'online' && !chess.get(from)) {
+        const ownMirage = effects.phantomClones.find(
+          (c) => c.square === from && c.color === turn && c.isPvp,
+        );
+        if (ownMirage) {
+          if (chess.inCheck()) {
+            soundEngine.playIllegal();
+            showToast(
+              {
+                ar: 'ملكك في كش! لازم تحمي الملك بنقلة حقيقية الأول.',
+                en: 'Your King is in check! Resolve check with a real move first.',
+              },
+              '#e85d2a',
+            );
+            setSelectedSquare(null);
+            return;
+          }
+          commitMirageMove(from, to, viaDrag);
+          return;
+        }
+      }
+
       const { moves: allowed } =
         mode === 'online'
           ? getPvpFilteredLegalMoves(chess, effects, now, from)
@@ -2336,6 +2752,9 @@ export function App() {
             effectsRef.current = updated;
             setEffects(updated);
             soundEngine.playShadowMirage();
+            if (mode === 'online') {
+              transportRef.current?.send({ type: 'MIRAGE_POOF', square: to });
+            }
             showToast(
               { ar: 'خدعة سراب! القطعة دي كانت وهمية وتلاشت!', en: 'Mirage decoy vanished into smoke!' },
               '#b57edc',
@@ -2357,7 +2776,7 @@ export function App() {
 
       commitHumanMove(from, to, undefined, viaDrag);
     },
-    [commitHumanMove, effects, gameOver, matchLive, mode, myOnlineColor, now, powerTargeting, showToast],
+    [commitHumanMove, commitMirageMove, effects, gameOver, matchLive, mode, myOnlineColor, now, powerTargeting, showToast],
   );
 
   // Deploy Anti-Cheat Shield (blocks active Telegraph OR dispels active persistent cheat!)
@@ -3154,6 +3573,8 @@ export function App() {
                     }
                     selectedSquare={selectedSquare}
                     legalMovesForSelected={legalMovesForSelected}
+                    mirageLegalTargets={mirageLegalTargets}
+                    miragePawnCaptureTargets={miragePawnCaptureTargets}
                     lastMove={lastMove}
                     animatedMove={animatedMove}
                     effects={effects}
@@ -3163,6 +3584,8 @@ export function App() {
                     pendingPromotion={pendingPromotion}
                     powerTargetSquares={powerTargeting ? powerValidTargets : undefined}
                     powerSelectedSquares={powerTargeting?.selectedSquares}
+                    powerCloneableSquares={powerTargeting ? powerCloneableSquares : undefined}
+                    powerPickedMirages={powerTargeting ? powerPickedMirages : undefined}
                     powerAccentColor={powerTargeting ? PVP_POWERS[powerTargeting.powerId].accentColor : undefined}
                     onPowerTargetClick={powerTargeting ? handleBoardPowerTargetClick : undefined}
                     onSelectSquare={handleSelectSquare}

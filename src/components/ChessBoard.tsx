@@ -30,6 +30,8 @@ interface Props {
   canInteract: boolean;
   selectedSquare: Square | null;
   legalMovesForSelected: Move[];
+  mirageLegalTargets?: Square[];
+  miragePawnCaptureTargets?: Square[];
   lastMove: { from: Square; to: Square } | null;
   animatedMove: AnimatedMoveFx | null;
   effects: ActiveCheatEffects;
@@ -39,6 +41,8 @@ interface Props {
   pendingPromotion: PendingPromotion | null;
   powerTargetSquares?: Square[];
   powerSelectedSquares?: Square[];
+  powerCloneableSquares?: Square[];
+  powerPickedMirages?: Array<{ square: Square; piece: PieceSymbol; color: Color }>;
   powerAccentColor?: string;
   onPowerTargetClick?: (sq: Square) => void;
   onSelectSquare: (sq: Square) => void;
@@ -57,6 +61,8 @@ export const ChessBoard: React.FC<Props> = ({
   canInteract,
   selectedSquare,
   legalMovesForSelected,
+  mirageLegalTargets,
+  miragePawnCaptureTargets,
   lastMove,
   animatedMove,
   effects,
@@ -66,6 +72,8 @@ export const ChessBoard: React.FC<Props> = ({
   pendingPromotion,
   powerTargetSquares,
   powerSelectedSquares,
+  powerCloneableSquares,
+  powerPickedMirages,
   powerAccentColor,
   onPowerTargetClick,
   onSelectSquare,
@@ -96,12 +104,28 @@ export const ChessBoard: React.FC<Props> = ({
   const sandstormCoverBottom = sandstormCaster === 'b' ? flipped : !flipped;
 
   const powerTargetSet = useMemo(() => new Set<Square>(powerTargetSquares ?? []), [powerTargetSquares]);
+  const powerCloneableSet = useMemo(
+    () => new Set<Square>(powerCloneableSquares ?? []),
+    [powerCloneableSquares],
+  );
+  const powerPickedMirageMap = useMemo(() => {
+    const m = new Map<Square, { piece: PieceSymbol; color: Color }>();
+    for (const pm of powerPickedMirages ?? []) {
+      m.set(pm.square, { piece: pm.piece, color: pm.color });
+    }
+    return m;
+  }, [powerPickedMirages]);
   const powerSelectedIndexMap = useMemo(() => {
     const m = new Map<Square, number>();
     (powerSelectedSquares ?? []).forEach((sq, idx) => m.set(sq, idx + 1));
     return m;
   }, [powerSelectedSquares]);
   const isPowerTargeting = Boolean(onPowerTargetClick);
+  const mirageLegalSet = useMemo(() => new Set<Square>(mirageLegalTargets ?? []), [mirageLegalTargets]);
+  const miragePawnCaptureSet = useMemo(
+    () => new Set<Square>(miragePawnCaptureTargets ?? []),
+    [miragePawnCaptureTargets],
+  );
 
   const boardPieces = useMemo(() => {
     void fen; // dependency trigger
@@ -146,9 +170,9 @@ export const ChessBoard: React.FC<Props> = ({
   }, [effects.lavaTiles, now, viewerColor]);
 
   const cloneMap = useMemo(() => {
-    const m = new Map<Square, { piece: PieceSymbol; color: Color; opacity: number }>();
+    const m = new Map<Square, { piece: PieceSymbol; color: Color; opacity: number; isPvp?: boolean }>();
     for (const c of effects.phantomClones) {
-      m.set(c.square, { piece: c.piece, color: c.color, opacity: c.shimmerOpacity });
+      m.set(c.square, { piece: c.piece, color: c.color, opacity: c.shimmerOpacity, isPvp: c.isPvp });
     }
     return m;
   }, [effects.phantomClones]);
@@ -227,26 +251,36 @@ export const ChessBoard: React.FC<Props> = ({
     if (!canInteract) return;
 
     const piece = boardPieces.get(sq);
+    const clone = !piece ? cloneMap.get(sq) : undefined;
     const currentTurn = chess.turn();
-    const isOwnPiece = piece && piece.color === currentTurn;
+    const isOwnPiece = Boolean(piece && piece.color === currentTurn);
+    const isOwnMovableMirage = Boolean(clone && clone.color === currentTurn && clone.isPvp);
     const isFrozen = frozenMap.has(sq);
 
-    // If clicking a legal target for an already-selected piece, move immediately (with glide animation)!
-    if (selectedSquare && selectedSquare !== sq && legalTargetMap.has(sq)) {
+    // If clicking a legal target for an already-selected piece (real or mirage) or diagonal pawn mirage capture, move immediately!
+    if (
+      selectedSquare &&
+      selectedSquare !== sq &&
+      (legalTargetMap.has(sq) || mirageLegalSet.has(sq) || miragePawnCaptureSet.has(sq))
+    ) {
       onAttemptMove(selectedSquare, sq, false);
       return;
     }
 
     onSelectSquare(sq);
 
-    if (isOwnPiece && !isFrozen) {
+    const canDragOwnPiece = isOwnPiece && !isFrozen;
+    const canDragOwnMirage = isOwnMovableMirage && !isFrozen && !checkedKingSquare;
+    if (canDragOwnPiece || canDragOwnMirage) {
+      const dragPieceType = piece ? piece.type : clone!.piece;
+      const dragPieceColor = piece ? piece.color : clone!.color;
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       const rect = boardRef.current?.getBoundingClientRect();
       const sqSize = rect ? rect.width / 8 : 72;
       setDragState({
         from: sq,
-        piece: piece.type,
-        color: piece.color,
+        piece: dragPieceType,
+        color: dragPieceColor,
         x: e.clientX,
         y: e.clientY,
         pieceSize: Math.max(36, sqSize * 0.94),
@@ -307,7 +341,10 @@ export const ChessBoard: React.FC<Props> = ({
             const hideCloneInSand = inSand && Boolean(clone);
             const isSelected = selectedSquare === sq;
             const legalMove = legalTargetMap.get(sq);
-            const showLegalIndicator = Boolean(legalMove) && !inSand && !isPowerTargeting;
+            const isMirageLegal = mirageLegalSet.has(sq);
+            const isMiragePawnCap = miragePawnCaptureSet.has(sq);
+            const showLegalIndicator =
+              Boolean(legalMove || isMirageLegal || isMiragePawnCap) && !inSand && !isPowerTargeting;
 
             const isLastMove =
               lastMove &&
@@ -321,12 +358,16 @@ export const ChessBoard: React.FC<Props> = ({
             const lavaInfo = lavaMap.get(sq);
             const isTelegraphed = telegraphSet.has(sq);
             const isDanger = telegraph?.dangerSquare === sq;
-            const hideSecretTrapPlantBurst =
-              effects.lastBurst?.kind === 'trap_plant' &&
+            const hideSecretOwnerBurst =
+              (effects.lastBurst?.kind === 'trap_plant' ||
+                effects.lastBurst?.kind === 'shadow_mirage') &&
+              effects.lastBurst.ownerColor !== undefined &&
               effects.lastBurst.ownerColor !== viewerColor;
-            const isBurst = burstSquareSet.has(sq) && !hideSecretTrapPlantBurst;
+            const isBurst = burstSquareSet.has(sq) && !hideSecretOwnerBurst;
             const isDraggingFrom = dragState?.from === sq && dragState.moved;
             const isValidPowerTarget = isPowerTargeting && powerTargetSet.has(sq);
+            const isCloneableSource = isPowerTargeting && powerCloneableSet.has(sq);
+            const stagedMirage = isPowerTargeting ? powerPickedMirageMap.get(sq) : undefined;
             const powerPickIdx = powerSelectedIndexMap.get(sq);
 
             let bg = isLight ? theme.light : theme.dark;
@@ -339,7 +380,8 @@ export const ChessBoard: React.FC<Props> = ({
 
             const coordColor = isLight ? theme.dark : theme.light;
             const isCaptureHint = Boolean(
-              legalMove && (legalMove.captured || clone),
+              isMiragePawnCap ||
+                (legalMove && (legalMove.captured || (clone && legalMove.piece !== 'p'))),
             );
 
             return (
@@ -379,6 +421,16 @@ export const ChessBoard: React.FC<Props> = ({
                     className="sq-power-target"
                     style={{ '--target-accent': powerAccentColor ?? '#f5c443' } as React.CSSProperties}
                   />
+                )}
+                {isCloneableSource && <div className="sq-power-cloneable" />}
+                {stagedMirage && (
+                  <div className="piece-wrap sq-mirage-preview">
+                    <ChessPieceSvg
+                      type={stagedMirage.piece}
+                      color={stagedMirage.color}
+                      className="piece-svg"
+                    />
+                  </div>
                 )}
                 {powerPickIdx !== undefined && (
                   <div
@@ -470,16 +522,43 @@ export const ChessBoard: React.FC<Props> = ({
                   );
                 })()}
 
-                {/* Phantom Mirage Decoy Piece */}
-                {clone && !hideCloneInSand && (
-                  <div
-                    className={`piece-wrap phantom-clone ${clone.color === viewerColor ? 'is-own-mirage' : ''}`}
-                    style={{ opacity: clone.color === viewerColor ? 0.58 : clone.opacity }}
-                  >
-                    <ChessPieceSvg type={clone.piece} color={clone.color} className="piece-svg" />
-                    {clone.color === viewerColor && <span className="mirage-owner-badge">🔮</span>}
-                  </div>
-                )}
+                {/* Phantom Mirage Decoy Piece — 100% indistinguishable to enemy in PvP, with identical smooth glide! */}
+                {clone && !hideCloneInSand && !isDraggingFrom && (() => {
+                  const isOwner = clone.color === viewerColor;
+                  const isStealthEnemyPvp = Boolean(clone.isPvp) && !isOwner;
+                  let glideStyle: React.CSSProperties | undefined;
+                  let glideKey = `clone-${sq}-${clone.color}-${clone.piece}`;
+                  let isGliding = false;
+
+                  if (isAnimFresh && animatedMove && !animatedMove.skipSlide && sq === animatedMove.to) {
+                    const fromP = getVisualPos(animatedMove.from);
+                    const toP = getVisualPos(animatedMove.to);
+                    glideStyle = {
+                      '--glide-x': `${(fromP.col - toP.col) * 100}%`,
+                      '--glide-y': `${(fromP.row - toP.row) * 100}%`,
+                    } as React.CSSProperties;
+                    glideKey = `glide-clone-${animatedMove.id}-${sq}`;
+                    isGliding = true;
+                  }
+
+                  return (
+                    <div
+                      key={glideKey}
+                      className={`piece-wrap ${isGliding ? 'is-gliding' : ''} ${
+                        isSelected ? 'is-selected-piece' : ''
+                      } ${isStealthEnemyPvp ? '' : 'phantom-clone'} ${
+                        isOwner ? 'is-own-mirage' : ''
+                      }`}
+                      style={{
+                        ...glideStyle,
+                        opacity: isStealthEnemyPvp ? 1 : isOwner ? 0.9 : clone.opacity,
+                      }}
+                    >
+                      <ChessPieceSvg type={clone.piece} color={clone.color} className="piece-svg" />
+                      {isOwner && <span className="mirage-owner-badge">🔮</span>}
+                    </div>
+                  );
+                })()}
 
                 {/* Own Hidden Stasis Trap Marker (invisible to opponent!) */}
                 {hasOwnTrap && (

@@ -101,7 +101,8 @@ export interface PhantomClone {
   square: Square;
   piece: PieceSymbol;
   color: Color;
-  shimmerOpacity: number; // subtle visual cue on lower difficulties
+  shimmerOpacity: number; // subtle visual cue on lower boss difficulties; 1 in PvP
+  isPvp?: boolean; // true for Online PvP mirages (100% indistinguishable to opponent & movable by owner)
 }
 
 export interface ShieldedPiece {
@@ -167,6 +168,7 @@ export interface PowerTargetingState {
   selectedSquares: Square[];
   maxSquares: number;
   miragePiece: PieceSymbol;
+  miragePieces?: PieceSymbol[]; // per-square piece type for Plant Mirage
 }
 
 export interface OnlineLobbyState {
@@ -203,8 +205,20 @@ export type OnlinePacket =
       sourceSquare?: Square;
       targetSquares: Square[];
       miragePiece?: PieceSymbol;
+      miragePieces?: PieceSymbol[];
       whiteClock: number;
       blackClock: number;
+    }
+  | {
+      type: 'MIRAGE_MOVE';
+      from: Square;
+      to: Square;
+      whiteClock: number;
+      blackClock: number;
+    }
+  | {
+      type: 'MIRAGE_POOF';
+      square: Square;
     }
   | { type: 'RESIGN'; loser: Color }
   | { type: 'REMATCH_REQUEST' }

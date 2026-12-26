@@ -60,12 +60,12 @@ export const PVP_POWERS: Record<PvpPowerId, PvpPowerDefinition> = {
     id: 'shadow',
     name: { ar: 'زرع السراب', en: 'Plant Mirage' },
     shortDesc: {
-      ar: 'تختار نوع قطعة وهمية وتزرع نسختين منها في أماكن تحددها لخداع خصمك!',
-      en: 'Pick a piece type and place 2 decoy illusions on squares you choose!',
+      ar: 'تختار أي قطعة (أو تستنسخ قطعة من قطعك) وتزرع حتى نسختين سراب بدون أي فرق ظاهر للخصم وتقدر تحركهم كقطع حقيقية!',
+      en: 'Pick any piece (or click your own piece to clone) and plant up to 2 indistinguishable movable mirages!',
     },
     targetingHint: {
-      ar: 'اختر نوع القطعة ثم حدّد مربعين فارغين للسراب',
-      en: 'Pick a piece type, then click 2 empty squares',
+      ar: 'اختر نوع القطعة (أو اضغط على قطعة من قطعك) ثم حدّد مربعين فارغين',
+      en: 'Pick a piece type (or click your own piece to clone), then click 2 empty squares',
     },
     maxUses: 2,
     accentColor: '#b57edc',

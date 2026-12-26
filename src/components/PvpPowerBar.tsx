@@ -7,6 +7,7 @@ import type {
   PvpPowerId,
 } from '../types/game';
 import { PVP_POWERS } from '../data/pvpPowers';
+import { PIECE_NAMES } from '../engine/bossCheats';
 import { t } from '../data/i18n';
 import { PowerAvatar } from './PowerAvatar';
 import { ChessPieceSvg } from './ChessPieceSvg';
@@ -27,7 +28,7 @@ interface Props {
   onCancelTargeting: () => void;
 }
 
-const MIRAGE_OPTIONS: PieceSymbol[] = ['q', 'r', 'b', 'n'];
+const MIRAGE_OPTIONS: PieceSymbol[] = ['q', 'r', 'b', 'n', 'p'];
 
 export const PvpPowerBar: React.FC<Props> = ({
   myPowers,
@@ -95,7 +96,7 @@ export const PvpPowerBar: React.FC<Props> = ({
 
         <p className="targeting-instruction">{stepPrompt}</p>
 
-        {/* Piece Type Picker for Plant Mirage */}
+        {/* Piece Type Picker for Plant Mirage (all 5 piece types, changeable per square!) */}
         {targeting.powerId === 'shadow' && (
           <div className="mirage-piece-picker">
             <span className="mirage-picker-lbl">{t('chooseMiragePiece', lang)}:</span>
@@ -104,6 +105,7 @@ export const PvpPowerBar: React.FC<Props> = ({
                 <button
                   key={p}
                   type="button"
+                  title={PIECE_NAMES[p][lang]}
                   className={`mirage-piece-btn ${targeting.miragePiece === p ? 'is-active' : ''}`}
                   onClick={() => onSelectMiragePiece(p)}
                 >
@@ -111,6 +113,18 @@ export const PvpPowerBar: React.FC<Props> = ({
                 </button>
               ))}
             </div>
+            {targeting.selectedSquares.length > 0 && (
+              <div className="mirage-staged-row" dir="ltr">
+                {targeting.selectedSquares.map((sq, idx) => {
+                  const stagedPiece = targeting.miragePieces?.[idx] ?? targeting.miragePiece;
+                  return (
+                    <span key={sq} className="mirage-staged-pill">
+                      #{idx + 1} {PIECE_NAMES[stagedPiece][lang]} · {sq}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
