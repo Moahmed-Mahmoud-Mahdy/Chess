@@ -2331,11 +2331,16 @@ export function App() {
       }
 
       if (powerId === 'lightning') {
-        const sources = getValidSwapSources(chess, myOnlineColorRef.current);
+        const sources = getValidSwapSources(
+          chess,
+          myOnlineColorRef.current,
+          effectsRef.current,
+          Date.now(),
+        );
         if (sources.length === 0) {
           soundEngine.playIllegal();
           showToast(
-            { ar: 'لازم يكون عندك قطعتين على الأقل (غير الملك) متاحين للتبديل!', en: 'Need at least 2 swappable non-king pieces!' },
+            { ar: 'مفيش قطعتين (غير الملك) متاحين للتبديل دلوقتي!', en: 'No 2 swappable non-king pieces available right now!' },
             '#ffd43b',
           );
           return;
@@ -2418,10 +2423,10 @@ export function App() {
     }
     if (powerTargeting.powerId === 'lightning') {
       if (powerTargeting.step === 'pick_source') {
-        return getValidSwapSources(chess, myOnlineColor);
+        return getValidSwapSources(chess, myOnlineColor, effects, now);
       }
       if (powerTargeting.step === 'pick_dest' && powerTargeting.sourceSquare) {
-        return getValidSwapPartners(chess, myOnlineColor, powerTargeting.sourceSquare);
+        return getValidSwapPartners(chess, myOnlineColor, powerTargeting.sourceSquare, effects, now);
       }
       return [];
     }

@@ -530,15 +530,26 @@ export const ChessBoard: React.FC<Props> = ({
                   let glideKey = `clone-${sq}-${clone.color}-${clone.piece}`;
                   let isGliding = false;
 
-                  if (isAnimFresh && animatedMove && !animatedMove.skipSlide && sq === animatedMove.to) {
-                    const fromP = getVisualPos(animatedMove.from);
-                    const toP = getVisualPos(animatedMove.to);
-                    glideStyle = {
-                      '--glide-x': `${(fromP.col - toP.col) * 100}%`,
-                      '--glide-y': `${(fromP.row - toP.row) * 100}%`,
-                    } as React.CSSProperties;
-                    glideKey = `glide-clone-${animatedMove.id}-${sq}`;
-                    isGliding = true;
+                  if (isAnimFresh && animatedMove && !animatedMove.skipSlide) {
+                    if (sq === animatedMove.to) {
+                      const fromP = getVisualPos(animatedMove.from);
+                      const toP = getVisualPos(animatedMove.to);
+                      glideStyle = {
+                        '--glide-x': `${(fromP.col - toP.col) * 100}%`,
+                        '--glide-y': `${(fromP.row - toP.row) * 100}%`,
+                      } as React.CSSProperties;
+                      glideKey = `glide-clone-${animatedMove.id}-${sq}`;
+                      isGliding = true;
+                    } else if (animatedMove.castleRook && sq === animatedMove.castleRook.to) {
+                      const fromP = getVisualPos(animatedMove.castleRook.from);
+                      const toP = getVisualPos(animatedMove.castleRook.to);
+                      glideStyle = {
+                        '--glide-x': `${(fromP.col - toP.col) * 100}%`,
+                        '--glide-y': `${(fromP.row - toP.row) * 100}%`,
+                      } as React.CSSProperties;
+                      glideKey = `glide-clone-swap-${animatedMove.id}-${sq}`;
+                      isGliding = true;
+                    }
                   }
 
                   return (

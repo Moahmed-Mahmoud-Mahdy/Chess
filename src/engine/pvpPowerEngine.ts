@@ -139,58 +139,153 @@ export function getValidSlideSources(
   return sources;
 }
 
-/**
- * Valid own non-King pieces that can be swapped with `sourceSquare` via Lightning Swap.
- * Prevents pawns landing on rank 1/8 and ensures resulting board position is chess-legal.
- */
-export function getValidSwapPartners(
-  chess: Chess,
-  ownerColor: Color,
-  sourceSquare: Square,
-): Square[] {
-  const srcPiece = chess.get(sourceSquare);
-  if (!srcPiece || srcPiece.color !== ownerColor || srcPiece.type === 'k') return [];
+interface SwappablePieceEntry {
+  kind: 'real' | 'mirage';
+  square: Square;
+  type: PieceSymbol;
+  color: Color;
+  r: number;
+  c: number;
+}
 
-  const { r: sr, c: sc } = squareToCoords(sourceSquare);
-  const partners: Square[] = [];
+function collectVisibleSwappablePieces(
+  chess: Chess,
+  casterColor: Color,
+  effects?: ActiveCheatEffects,
+  now?: number,
+): SwappablePieceEntry[] {
+  const entries: SwappablePieceEntry[] = [];
+  const seen = new Set<Square>();
   const board = chess.board();
 
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const cell = board[r][c];
-      if (!cell || cell.square === sourceSquare) continue;
-      if (cell.color !== ownerColor || cell.type === 'k') continue;
-      // Pawns cannot end up on rank 1 (r === 7) or rank 8 (r === 0)
-      if (srcPiece.type === 'p' && (r === 0 || r === 7)) continue;
-      if (cell.type === 'p' && (sr === 0 || sr === 7)) continue;
-
-      const candidateFen = buildSafeMutatedFen(chess, (grid) => {
-        const tmp = grid[sr][sc];
-        grid[sr][sc] = grid[r][c];
-        grid[r][c] = tmp;
-      });
-      if (candidateFen) {
-        partners.push(cell.square);
+      if (!cell || cell.type === 'k') continue;
+      if (
+        effects &&
+        now !== undefined &&
+        cell.color !== casterColor &&
+        isSquareHiddenBySandstormForViewer(cell.square, effects, now, casterColor)
+      ) {
+        continue;
       }
+      entries.push({
+        kind: 'real',
+        square: cell.square,
+        type: cell.type,
+        color: cell.color,
+        r,
+        c,
+      });
+      seen.add(cell.square);
+    }
+  }
+
+  if (effects) {
+    for (const clone of effects.phantomClones) {
+      if (
+        !clone.isPvp ||
+        clone.piece === 'k' ||
+        seen.has(clone.square) ||
+        chess.get(clone.square)
+      ) {
+        continue;
+      }
+      if (
+        now !== undefined &&
+        clone.color !== casterColor &&
+        isSquareHiddenBySandstormForViewer(clone.square, effects, now, casterColor)
+      ) {
+        continue;
+      }
+      const { r, c } = squareToCoords(clone.square);
+      entries.push({
+        kind: 'mirage',
+        square: clone.square,
+        type: clone.piece,
+        color: clone.color,
+        r,
+        c,
+      });
+      seen.add(clone.square);
+    }
+  }
+
+  return entries;
+}
+
+/**
+ * Valid non-King pieces anywhere on the board (own, enemy, or cross-color, including PvP mirages)
+ * that can be swapped with `sourceSquare` via Lightning Swap.
+ * Prevents Kings from being swapped, keeps pawns off rank 1/8, and ensures chess-legal positions.
+ */
+export function getValidSwapPartners(
+  chess: Chess,
+  casterColor: Color,
+  sourceSquare: Square,
+  effects?: ActiveCheatEffects,
+  now?: number,
+): Square[] {
+  const entries = collectVisibleSwappablePieces(chess, casterColor, effects, now);
+  const src = entries.find((e) => e.square === sourceSquare);
+  if (!src || src.type === 'k') return [];
+
+  const partners: Square[] = [];
+  for (const dst of entries) {
+    if (dst.square === src.square || dst.type === 'k') continue;
+    // Pawns cannot end up on rank 1 (r === 7) or rank 8 (r === 0)
+    if (src.type === 'p' && (dst.r === 0 || dst.r === 7)) continue;
+    if (dst.type === 'p' && (src.r === 0 || src.r === 7)) continue;
+
+    if (src.kind === 'real' && dst.kind === 'real') {
+      const candidateFen = buildSafeMutatedFen(chess, (grid) => {
+        const tmp = grid[src.r][src.c];
+        grid[src.r][src.c] = grid[dst.r][dst.c];
+        grid[dst.r][dst.c] = tmp;
+      });
+      if (candidateFen && !new Chess(candidateFen).isCheckmate()) {
+        partners.push(dst.square);
+      }
+    } else if (src.kind === 'real' && dst.kind === 'mirage') {
+      const candidateFen = buildSafeMutatedFen(chess, (grid) => {
+        grid[dst.r][dst.c] = grid[src.r][src.c];
+        grid[src.r][src.c] = null;
+      });
+      if (candidateFen && !new Chess(candidateFen).isCheckmate()) {
+        partners.push(dst.square);
+      }
+    } else if (src.kind === 'mirage' && dst.kind === 'real') {
+      const candidateFen = buildSafeMutatedFen(chess, (grid) => {
+        grid[src.r][src.c] = grid[dst.r][dst.c];
+        grid[dst.r][dst.c] = null;
+      });
+      if (candidateFen && !new Chess(candidateFen).isCheckmate()) {
+        partners.push(dst.square);
+      }
+    } else {
+      // Mirage <-> Mirage swap needs no FEN change
+      partners.push(dst.square);
     }
   }
   return partners;
 }
 
 /**
- * Valid own non-King pieces that have at least 1 legal Lightning Swap partner.
+ * Valid non-King pieces anywhere on the board (own or enemy, including PvP mirages)
+ * that have at least 1 legal Lightning Swap partner.
  */
-export function getValidSwapSources(chess: Chess, ownerColor: Color): Square[] {
+export function getValidSwapSources(
+  chess: Chess,
+  casterColor: Color,
+  effects?: ActiveCheatEffects,
+  now?: number,
+): Square[] {
+  const entries = collectVisibleSwappablePieces(chess, casterColor, effects, now);
   const sources: Square[] = [];
-  const board = chess.board();
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const cell = board[r][c];
-      if (cell && cell.color === ownerColor && cell.type !== 'k') {
-        if (getValidSwapPartners(chess, ownerColor, cell.square).length > 0) {
-          sources.push(cell.square);
-        }
-      }
+  for (const entry of entries) {
+    if (getValidSwapPartners(chess, casterColor, entry.square, effects, now).length > 0) {
+      sources.push(entry.square);
     }
   }
   return sources;
@@ -772,58 +867,116 @@ export function executePvpPower(params: {
     };
   }
 
-  // 6. LIGHTNING: Lightning Swap (swap 2 of caster's own non-king pieces!)
+  // 6. LIGHTNING: Lightning Swap (swap ANY 2 non-king pieces on the board — own, enemy, or cross-color, including PvP mirages!)
   if (powerId === 'lightning' && sourceSquare && targetSquares[0]) {
     const destSq = targetSquares[0];
     const p1 = chess.get(sourceSquare);
     const p2 = chess.get(destSq);
-    if (p1 && p2 && p1.color === caster && p2.color === caster && p1.type !== 'k' && p2.type !== 'k') {
-      const { r: r1, c: c1 } = squareToCoords(sourceSquare);
-      const { r: r2, c: c2 } = squareToCoords(destSq);
-      const mutatedFen = buildSafeMutatedFen(chess, (grid) => {
-        const tmp = grid[r1][c1];
-        grid[r1][c1] = grid[r2][c2];
-        grid[r2][c2] = tmp;
-      });
-      if (mutatedFen) {
-        // Carry frozen/shielded badges along with swapped pieces
-        nextEffects.frozenPieces = nextEffects.frozenPieces.map((fp) =>
-          fp.square === sourceSquare
-            ? { ...fp, square: destSq }
-            : fp.square === destSq
-            ? { ...fp, square: sourceSquare }
-            : fp,
-        );
-        nextEffects.shieldedPieces = nextEffects.shieldedPieces.map((sp) =>
-          sp.square === sourceSquare
-            ? { ...sp, square: destSq }
-            : sp.square === destSq
-            ? { ...sp, square: sourceSquare }
-            : sp,
-        );
-        nextEffects.lastBurst = {
-          id: now,
-          kind: 'lightning_swap',
-          squares: [sourceSquare, destSq],
-          timestamp: now,
-        };
-        return {
-          newFen: mutatedFen,
-          effects: nextEffects,
-          animatedSlide: {
+    const c1 = !p1 ? nextEffects.phantomClones.find((c) => c.square === sourceSquare && c.isPvp) : undefined;
+    const c2 = !p2 ? nextEffects.phantomClones.find((c) => c.square === destSq && c.isPvp) : undefined;
+
+    const info1 = p1 ? { type: p1.type, color: p1.color } : c1 ? { type: c1.piece, color: c1.color } : null;
+    const info2 = p2 ? { type: p2.type, color: p2.color } : c2 ? { type: c2.piece, color: c2.color } : null;
+
+    if (info1 && info2 && info1.type !== 'k' && info2.type !== 'k') {
+      const { r: r1, c: c1Col } = squareToCoords(sourceSquare);
+      const { r: r2, c: c2Col } = squareToCoords(destSq);
+      const pawnRankInvalid =
+        (info1.type === 'p' && (r2 === 0 || r2 === 7)) ||
+        (info2.type === 'p' && (r1 === 0 || r1 === 7));
+
+      if (!pawnRankInvalid) {
+        let mutatedFen: string | undefined;
+        let swapped = false;
+
+        if (p1 && p2) {
+          const candidate = buildSafeMutatedFen(chess, (grid) => {
+            const tmp = grid[r1][c1Col];
+            grid[r1][c1Col] = grid[r2][c2Col];
+            grid[r2][c2Col] = tmp;
+          });
+          if (candidate) {
+            mutatedFen = candidate;
+            swapped = true;
+          }
+        } else if (p1 && c2) {
+          const candidate = buildSafeMutatedFen(chess, (grid) => {
+            grid[r2][c2Col] = grid[r1][c1Col];
+            grid[r1][c1Col] = null;
+          });
+          if (candidate) {
+            mutatedFen = candidate;
+            nextEffects.phantomClones = nextEffects.phantomClones.map((c) =>
+              c.square === destSq && c.isPvp ? { ...c, square: sourceSquare } : c,
+            );
+            swapped = true;
+          }
+        } else if (c1 && p2) {
+          const candidate = buildSafeMutatedFen(chess, (grid) => {
+            grid[r1][c1Col] = grid[r2][c2Col];
+            grid[r2][c2Col] = null;
+          });
+          if (candidate) {
+            mutatedFen = candidate;
+            nextEffects.phantomClones = nextEffects.phantomClones.map((c) =>
+              c.square === sourceSquare && c.isPvp ? { ...c, square: destSq } : c,
+            );
+            swapped = true;
+          }
+        } else if (c1 && c2) {
+          nextEffects.phantomClones = nextEffects.phantomClones.map((c) =>
+            c.square === sourceSquare && c.isPvp
+              ? { ...c, square: destSq }
+              : c.square === destSq && c.isPvp
+              ? { ...c, square: sourceSquare }
+              : c,
+          );
+          swapped = true;
+        }
+
+        if (swapped) {
+          // Carry frozen/shielded badges along with swapped pieces & clear lava on swapped squares
+          nextEffects.frozenPieces = nextEffects.frozenPieces.map((fp) =>
+            fp.square === sourceSquare
+              ? { ...fp, square: destSq }
+              : fp.square === destSq
+              ? { ...fp, square: sourceSquare }
+              : fp,
+          );
+          nextEffects.shieldedPieces = nextEffects.shieldedPieces.map((sp) =>
+            sp.square === sourceSquare
+              ? { ...sp, square: destSq }
+              : sp.square === destSq
+              ? { ...sp, square: sourceSquare }
+              : sp,
+          );
+          nextEffects.lavaTiles = nextEffects.lavaTiles.filter(
+            (l) => l.square !== sourceSquare && l.square !== destSq,
+          );
+          nextEffects.lastBurst = {
             id: now,
-            from: sourceSquare,
-            to: destSq,
-            color: p1.color,
-            piece: p1.type,
-            castleRook: { from: destSq, to: sourceSquare },
-            skipSlide: false,
-          },
-          logText: {
-            ar: `⚡ ${casterLabel.ar} بدّل بالبرق بين ${PIECE_NAMES[p1.type].ar} (${sourceSquare}) و ${PIECE_NAMES[p2.type].ar} (${destSq})!`,
-            en: `⚡ ${casterLabel.en} lightning-swapped ${PIECE_NAMES[p1.type].en} (${sourceSquare}) with ${PIECE_NAMES[p2.type].en} (${destSq})!`,
-          },
-        };
+            kind: 'lightning_swap',
+            squares: [sourceSquare, destSq],
+            timestamp: now,
+          };
+          return {
+            newFen: mutatedFen,
+            effects: nextEffects,
+            animatedSlide: {
+              id: now,
+              from: sourceSquare,
+              to: destSq,
+              color: info1.color,
+              piece: info1.type,
+              castleRook: { from: destSq, to: sourceSquare },
+              skipSlide: false,
+            },
+            logText: {
+              ar: `⚡ ${casterLabel.ar} بدّل بالبرق بين ${PIECE_NAMES[info1.type].ar} (${sourceSquare}) و ${PIECE_NAMES[info2.type].ar} (${destSq})!`,
+              en: `⚡ ${casterLabel.en} lightning-swapped ${PIECE_NAMES[info1.type].en} (${sourceSquare}) with ${PIECE_NAMES[info2.type].en} (${destSq})!`,
+            },
+          };
+        }
       }
     }
     return {

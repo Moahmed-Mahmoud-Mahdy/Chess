@@ -124,12 +124,12 @@ export const PVP_POWERS: Record<PvpPowerId, PvpPowerDefinition> = {
     id: 'lightning',
     name: { ar: 'تبديل البرق', en: 'Lightning Swap' },
     shortDesc: {
-      ar: 'تختار قطعتين من قطعك (غير الملك) وتبدّل أماكنهم فوراً بلمح البرق لمفاجأة خصمك!',
-      en: 'Pick 2 of your own non-king pieces and swap their squares in a flash!',
+      ar: 'تختار أي قطعتين على الرقعة (بتوعك أو بتوع خصمك، قدام أو ورا، ما عدا الملك) وتبدّل أماكنهم فوراً بلمح البرق!',
+      en: 'Pick ANY 2 non-king pieces on the board (yours, rival’s, or cross-side) and swap their squares in a flash!',
     },
     targetingHint: {
-      ar: 'اختر قطعتين من قطعك لتبديل أماكنهما بالبرق',
-      en: 'Click 2 of your own pieces to swap positions',
+      ar: 'اختر أي قطعتين على الرقعة (ما عدا الملك) لتبديل أماكنهما بالبرق',
+      en: 'Click any 2 non-king pieces on the board to swap positions',
     },
     maxUses: 2,
     accentColor: '#ffd43b',
